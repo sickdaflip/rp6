@@ -111,6 +111,8 @@ CFLAGS += 	-funsigned-char \
 			-funsigned-bitfields \
 			-fpack-struct -fshort-enums
 CFLAGS += -Wall -Wstrict-prototypes
+# GCC 10+ defaults to -fno-common, but the RP6 library defines globals in headers.
+CFLAGS += -fcommon
 CFLAGS += -Wa,-adhlns=$(<:.c=.lst)
 CFLAGS += $(patsubst %,-I%,$(EXTRAINCDIRS))
 CFLAGS += $(CSTANDARD)
