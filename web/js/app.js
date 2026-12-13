@@ -60,6 +60,10 @@ document.addEventListener('alpine:init', () => {
     },
     logLines: [],
     terminal: '',
+    terminalPending: '',
+    autoScroll: true,
+    hideDisplayData: loadSetting('hideDisplayData', true),
+    live: null,
     terminalInput: '',
 
     init() {
@@ -81,6 +85,7 @@ document.addEventListener('alpine:init', () => {
       this.$watch('options.startAfter', (v) => saveSetting('startAfter', v));
       this.$watch('options.highSpeed', (v) => saveSetting('highSpeed', v));
       this.$watch('options.lineEnding', (v) => saveSetting('lineEnding', v));
+      this.$watch('hideDisplayData', (v) => saveSetting('hideDisplayData', v));
       this.$watch('options.invertReset', (v) => {
         saveSetting('invertReset', v);
         link.invertReset = v;
@@ -234,14 +239,67 @@ document.addEventListener('alpine:init', () => {
         if (b === 0x0a || b === 0x09 || (b >= 0x20 && b < 0x7f)) text += String.fromCharCode(b);
         else if (b >= 0xa0) text += String.fromCharCode(b);
       }
-      this.terminal += text;
+      const parts = (this.terminalPending + text).split('\n');
+      this.terminalPending = parts.pop();
+      let out = '';
+      for (const line of parts) {
+        this.parseStatusLine(line);
+        // RobotLoader graph packets such as <%(1,40,100,x)%> are noise in a plain terminal.
+        if (this.hideDisplayData && /^\s*<%/.test(line)) continue;
+        out += line + '\n';
+      }
+      if (out) this.terminal += out;
       if (this.terminal.length > TERMINAL_LIMIT) {
         this.terminal = this.terminal.slice(-TERMINAL_LIMIT / 2);
       }
+      this.scrollTerminal();
+    },
+
+    scrollTerminal() {
+      if (!this.autoScroll) return;
       this.$nextTick(() => {
         const el = this.$refs.terminal;
         if (el) el.scrollTop = el.scrollHeight;
       });
+    },
+
+    get terminalView() {
+      const pending = this.hideDisplayData && /^\s*<%/.test(this.terminalPending) ? '' : this.terminalPending;
+      return this.terminal + pending;
+    },
+
+    /** Pick up the status lines of the self test (tests 8 and c) for the live panel. */
+    parseStatusLine(line) {
+      const m = line.match(/(?:P|T): *(\d+) *\|VL: *(\d+) *\|VR: *(\d+) *\|(?:PL: *(\d+) *\|PR: *(\d+) *\|)?IL: *(\d+) *\|IR: *(\d+) *\|(?:DCL: *(-?\d+):(-?\d+) *\|DCR: *(-?\d+):(-?\d+) *\|)?UB: *([\d.]+)V/);
+      if (!m) return;
+      const num = (v) => (v === undefined ? null : parseInt(v, 10));
+      this.live = {
+        vl: num(m[2]),
+        vr: num(m[3]),
+        pl: m[4] !== undefined ? num(m[4]) : num(m[1]),
+        pr: m[5] !== undefined ? num(m[5]) : num(m[1]),
+        il: num(m[6]),
+        ir: num(m[7]),
+        dcl: m[8] !== undefined ? [num(m[8]), num(m[9])] : null,
+        dcr: m[10] !== undefined ? [num(m[10]), num(m[11])] : null,
+        ub: parseFloat(m[12]),
+        time: new Date().toLocaleTimeString(this.lang),
+      };
+    },
+
+    dutyText(pair) {
+      if (!pair) return '–';
+      if (pair[0] < 0) return this.t('live.noSignal');
+      return pair[0] + ' : ' + pair[1];
+    },
+
+    dutyClass(pair) {
+      if (!pair) return 'text-gray-400';
+      if (pair[0] < 0) return 'text-red-600';
+      const low = Math.min(pair[0], pair[1]);
+      if (low >= 30) return 'text-teal-600';
+      if (low >= 25) return 'text-amber-600';
+      return 'text-red-600';
     },
 
     async sendTerminal() {
@@ -252,10 +310,7 @@ document.addEventListener('alpine:init', () => {
       // Local echo, the RP6 programs do not echo input back.
       if (this.terminal.length > 0 && !this.terminal.endsWith('\n')) this.terminal += '\n';
       this.terminal += '> ' + line + '\n';
-      this.$nextTick(() => {
-        const el = this.$refs.terminal;
-        if (el) el.scrollTop = el.scrollHeight;
-      });
+      this.scrollTerminal();
       try {
         await link.writeText(line + (endings[this.options.lineEnding] || '\n'));
       } catch (err) {
@@ -265,6 +320,8 @@ document.addEventListener('alpine:init', () => {
 
     clearTerminal() {
       this.terminal = '';
+      this.terminalPending = '';
+      this.live = null;
     },
 
     get batteryText() {

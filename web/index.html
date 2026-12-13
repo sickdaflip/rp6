@@ -196,6 +196,37 @@
       <!-- Right column -->
       <div class="lg:col-span-3 space-y-6">
 
+        <!-- Live values of the self test -->
+        <section x-show="live" class="bg-white border border-gray-200 rounded-xl shadow-2xs p-5">
+          <div class="flex items-center justify-between gap-3">
+            <div>
+              <h2 class="font-semibold text-gray-900" x-text="t('live.title')"></h2>
+              <p class="text-xs text-gray-500" x-text="t('live.hint')"></p>
+            </div>
+            <span class="text-xs text-gray-400 tabular-nums" x-text="live ? live.time : ''"></span>
+          </div>
+          <template x-if="live">
+            <div class="mt-4 grid sm:grid-cols-2 gap-4">
+              <template x-for="side in [{k:'l', label:'live.left'}, {k:'r', label:'live.right'}]" :key="side.k">
+                <div class="rounded-lg bg-gray-50 p-4">
+                  <div class="text-sm font-medium text-gray-700" x-text="t(side.label)"></div>
+                  <div class="mt-2 text-xs text-gray-500" x-text="t('live.duty')"></div>
+                  <div class="text-3xl font-bold tabular-nums" :class="dutyClass(live['dc' + side.k])" x-text="dutyText(live['dc' + side.k])"></div>
+                  <dl class="mt-3 grid grid-cols-3 gap-2 text-sm">
+                    <div><dt class="text-gray-500" x-text="t('live.speed')"></dt><dd class="font-semibold tabular-nums" x-text="live['v' + side.k]"></dd></div>
+                    <div><dt class="text-gray-500" x-text="t('live.power')"></dt><dd class="font-semibold tabular-nums" x-text="live['p' + side.k]"></dd></div>
+                    <div><dt class="text-gray-500" x-text="t('live.current')"></dt><dd class="font-semibold tabular-nums" x-text="live['i' + side.k]"></dd></div>
+                  </dl>
+                </div>
+              </template>
+              <div class="sm:col-span-2 text-sm text-gray-600">
+                <span x-text="t('live.battery')"></span>:
+                <span class="font-semibold tabular-nums" x-text="live.ub.toFixed(2) + ' V'"></span>
+              </div>
+            </div>
+          </template>
+        </section>
+
         <!-- Terminal -->
         <section class="bg-white border border-gray-200 rounded-xl shadow-2xs p-5 flex flex-col">
           <div class="flex items-center justify-between gap-3">
@@ -203,11 +234,15 @@
               <h2 class="font-semibold text-gray-900" x-text="t('term.title')"></h2>
               <p class="text-xs text-gray-500" x-text="t('term.hint')"></p>
             </div>
+            <div class="flex flex-wrap items-center gap-3 text-xs text-gray-600">
+              <label class="flex items-center gap-1.5"><input type="checkbox" x-model="autoScroll" class="border-gray-300 rounded-sm text-blue-600"><span x-text="t('term.autoscroll')"></span></label>
+              <label class="flex items-center gap-1.5"><input type="checkbox" x-model="hideDisplayData" class="border-gray-300 rounded-sm text-blue-600"><span x-text="t('term.hideData')"></span></label>
             <button type="button" @click="clearTerminal()"
                     class="py-2 px-3 text-sm font-medium rounded-lg border border-gray-200 bg-white text-gray-800 hover:bg-gray-50"
                     x-text="t('term.clear')"></button>
+            </div>
           </div>
-          <pre x-ref="terminal" x-text="terminal"
+          <pre x-ref="terminal" x-text="terminalView"
                class="mt-4 h-96 overflow-auto rounded-lg bg-gray-900 text-green-300 text-xs leading-relaxed p-4 font-mono whitespace-pre-wrap break-words"></pre>
           <form class="mt-3 flex gap-2" @submit.prevent="sendTerminal()">
             <input type="text" x-model="terminalInput" :placeholder="t('term.placeholder')" :disabled="!connected || busy"
