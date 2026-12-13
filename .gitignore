@@ -14,3 +14,6 @@
 *.hex
 
 RobotLoader_20120924/logfiles/*.log
+
+# Web loader build output
+_site/

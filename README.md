@@ -1,4 +1,47 @@
 # RP6
+
+Code repository for the AREXX RP6 Robot System, extended with a browser based uploader.
+
+## RP6 Web Loader
+
+Upload programs to the RP6 straight from the browser using Web Serial. No Java and no
+RobotLoader installation needed. The original AREXX bootloader on the robot stays untouched.
+
+**Open it:** https://sickdaflip.github.io/rp6/
+
+- Works in current desktop versions of Chrome, Edge and Opera.
+- Connect the RP6 USB interface to the PROG/UART header and switch the robot on.
+- All RP6 Robot Base examples, including the self test, are built by GitHub Actions with
+  avr-gcc on every push and offered in the loader. Own `.hex` files can be dropped in as well.
+- Built-in serial terminal (38400 baud) for the self test and the UART examples.
+- Languages: English (US/UK), German, Spanish, French.
+- Supported boards for upload: RP6 Robot Base and RP6 Control M32. Other AREXX boards are
+  detected but not written to.
+
+The bootloader protocol was reconstructed from the behaviour of the original RobotLoader
+(see the notes at the top of [web/js/rp6boot.js](web/js/rp6boot.js)). Uploads run at
+38400 baud by default. The 500 kBaud mode of the original loader is available as an
+experimental option: browsers have to reopen the serial port to change the baud rate,
+which resets the robot on systems that assert RTS when a port is opened.
+
+### Build locally
+
+```bash
+sudo apt-get install gcc-avr avr-libc binutils-avr
+scripts/build-site.sh _site
+python3 -m http.server -d _site 8000
+```
+
+Then open http://localhost:8000 in Chrome.
+
+### Licenses
+
+- Web loader (`web/`, `scripts/`, workflow): MIT, see [web/LICENSE](web/LICENSE).
+- RP6 libraries and examples: GPL-2.0, AREXX Engineering, see [LICENSE](LICENSE).
+
+---
+
+## Upstream notes
 Modifications of code repository for RP6-code from http://www.arexx.com/rp6
 
 ![RP6](http://www.arexx.com/rp6/html/images/rp6/rp6.jpg "picture")
