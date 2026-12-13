@@ -212,6 +212,12 @@
           <form class="mt-3 flex gap-2" @submit.prevent="sendTerminal()">
             <input type="text" x-model="terminalInput" :placeholder="t('term.placeholder')" :disabled="!connected || busy"
                    class="py-2.5 px-3 block w-full border border-gray-200 rounded-lg text-sm font-mono focus:border-blue-500 focus:ring-blue-500 disabled:opacity-50">
+            <select x-model="options.lineEnding" :title="t('term.lineEnding')"
+                    class="py-2.5 px-3 pe-8 border border-gray-200 rounded-lg text-sm bg-white">
+              <option value="lf">LF</option>
+              <option value="crlf">CR+LF</option>
+              <option value="cr">CR</option>
+            </select>
             <button type="submit" :disabled="!connected || busy"
                     class="py-2.5 px-4 text-sm font-medium rounded-lg bg-gray-800 text-white hover:bg-gray-900 disabled:opacity-50 disabled:pointer-events-none"
                     x-text="t('term.send')"></button>

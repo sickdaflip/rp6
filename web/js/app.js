@@ -56,6 +56,7 @@ document.addEventListener('alpine:init', () => {
       highSpeed: loadSetting('highSpeed', false),
       ignoreBattery: false,
       invertReset: loadSetting('invertReset', false),
+      lineEnding: loadSetting('lineEnding', 'lf'),
     },
     logLines: [],
     terminal: '',
@@ -79,6 +80,7 @@ document.addEventListener('alpine:init', () => {
       });
       this.$watch('options.startAfter', (v) => saveSetting('startAfter', v));
       this.$watch('options.highSpeed', (v) => saveSetting('highSpeed', v));
+      this.$watch('options.lineEnding', (v) => saveSetting('lineEnding', v));
       this.$watch('options.invertReset', (v) => {
         saveSetting('invertReset', v);
         link.invertReset = v;
@@ -246,8 +248,16 @@ document.addEventListener('alpine:init', () => {
       if (!this.connected || this.busy) return;
       const line = this.terminalInput;
       this.terminalInput = '';
+      const endings = { lf: '\n', crlf: '\r\n', cr: '\r' };
+      // Local echo, the RP6 programs do not echo input back.
+      if (this.terminal.length > 0 && !this.terminal.endsWith('\n')) this.terminal += '\n';
+      this.terminal += '> ' + line + '\n';
+      this.$nextTick(() => {
+        const el = this.$refs.terminal;
+        if (el) el.scrollTop = el.scrollHeight;
+      });
       try {
-        await link.writeText(line + '\r\n');
+        await link.writeText(line + (endings[this.options.lineEnding] || '\n'));
       } catch (err) {
         this.reportError(err);
       }
