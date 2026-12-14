@@ -49,6 +49,16 @@ const MAX_RETRIES = 5;
 
 const ch = (c) => c.charCodeAt(0);
 
+/** Format received bytes as hex plus printable ASCII for diagnostics. */
+function dumpBytes(bytes) {
+  if (bytes.length === 0) return '(none)';
+  const shown = bytes.slice(-64);
+  const hexPart = shown.map((b) => b.toString(16).toUpperCase().padStart(2, '0')).join(' ');
+  const asciiPart = shown.map((b) => (b >= 0x20 && b < 0x7f ? String.fromCharCode(b) : '.')).join('');
+  const prefix = bytes.length > shown.length ? `... (${bytes.length}) ` : '';
+  return `${prefix}${hexPart}  |${asciiPart}|`;
+}
+
 /** CRC-16 CCITT update step, identical to avr-libc _crc_ccitt_update(). */
 export function crcUpdate(crc, data) {
   let d = (data ^ crc) & 0xff;
@@ -266,32 +276,38 @@ export class Rp6Bootloader {
         const page = image.data.subarray(p * PAGE_SIZE, (p + 1) * PAGE_SIZE);
         const { frame } = buildPageFrame(address, page, board.memEnd);
         let retries = 0;
+        // Raw bytes received for this page; logged when something goes wrong.
+        const trace = [];
+        const fail = (key, params = {}) => {
+          this.log('log.rxTrace', { page: p, bytes: dumpBytes(trace) });
+          return new LoaderError(key, params);
+        };
         for (;;) {
           try {
-            await link.waitForAny([ch('[')], 5000);
+            await link.waitForAny([ch('[')], 5000, trace);
           } catch (err) {
-            throw new LoaderError('err.timeout');
+            throw fail('err.timeout');
           }
           await link.write(frame);
           let answer;
           try {
-            answer = await link.waitForAny([ch('B'), ch('M')], 5000);
+            answer = await link.waitForAny([ch('B'), ch('M')], 5000, trace);
           } catch (err) {
-            throw new LoaderError('err.timeout');
+            throw fail('err.timeout');
           }
           if (answer === ch('B')) break;
           retries += 1;
           this.log('log.retry', { page: p, retry: retries });
-          if (retries > MAX_RETRIES) throw new LoaderError('err.crc');
+          if (retries > MAX_RETRIES) throw fail('err.crc');
         }
         let done;
         try {
-          done = await link.waitForAny([ch(']'), 0xd8, ch('c')], 5000);
+          done = await link.waitForAny([ch(']'), 0xd8, ch('c')], 5000, trace);
         } catch (err) {
-          throw new LoaderError('err.timeout');
+          throw fail('err.timeout');
         }
-        if (done === 0xd8) throw new LoaderError('err.verify');
-        if (done === ch('c')) throw new LoaderError('err.range');
+        if (done === 0xd8) throw fail('err.verify');
+        if (done === ch('c')) throw fail('err.range');
         onProgress(p + 1, pages);
       }
 

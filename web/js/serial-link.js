@@ -200,13 +200,17 @@ export class SerialLink {
     return out;
   }
 
-  /** Wait until one of the given byte values arrives; other bytes are skipped. */
-  async waitForAny(values, timeoutMs = 5000) {
+  /**
+   * Wait until one of the given byte values arrives; other bytes are skipped.
+   * Every received byte is appended to `trace` when an array is given.
+   */
+  async waitForAny(values, timeoutMs = 5000, trace = null) {
     const deadline = Date.now() + timeoutMs;
     for (;;) {
       const left = deadline - Date.now();
       if (left <= 0) throw new Error('timeout');
       const b = await this.readByte(left);
+      if (trace) trace.push(b);
       if (values.includes(b)) return b;
     }
   }
