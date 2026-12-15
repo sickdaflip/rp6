@@ -102,32 +102,44 @@ export class SerialLink {
   }
 
   startReadLoop() {
-    this.reader = this.port.readable.getReader();
+    this.closing = false;
     this.readLoopDone = (async () => {
-      try {
-        for (;;) {
-          const { value, done } = await this.reader.read();
-          if (done) break;
-          if (!value || value.length === 0) continue;
-          if (this.mode === 'protocol') {
-            this.queue.push(value);
-          } else if (this.onTerminalData) {
-            this.onTerminalData(value);
+      // Framing, break and buffer overrun errors (for example while the robot
+      // resets or sends at another baud rate) only end the current stream.
+      // Web Serial then provides a fresh port.readable, so keep reading.
+      let failed = false;
+      while (!this.closing && this.port && this.port.readable) {
+        this.reader = this.port.readable.getReader();
+        try {
+          for (;;) {
+            const { value, done } = await this.reader.read();
+            if (done) break;
+            if (!value || value.length === 0) continue;
+            if (this.mode === 'protocol') {
+              this.queue.push(value);
+            } else if (this.onTerminalData) {
+              this.onTerminalData(value);
+            }
+          }
+        } catch (err) {
+          // Recoverable read error, try again with a new reader.
+          failed = true;
+        } finally {
+          try {
+            this.reader.releaseLock();
+          } catch (err) {
+            // Already released.
           }
         }
-      } catch (err) {
-        // Read errors (framing, device removal) end the loop.
-      } finally {
-        try {
-          this.reader.releaseLock();
-        } catch (err) {
-          // Already released.
-        }
+        // Give the browser a moment to set up the new stream.
+        if (failed) await sleep(10);
+        failed = false;
       }
     })();
   }
 
   async closeInternal() {
+    this.closing = true;
     this.queue.cancel();
     if (this.reader) {
       try {
