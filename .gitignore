@@ -17,3 +17,7 @@ RobotLoader_20120924/logfiles/*.log
 
 # Web loader build output
 _site/
+
+# Bootloader build output
+bootloader/*.elf
+bootloader/*.hex

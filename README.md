@@ -42,6 +42,16 @@ lock bits, back up the flash, chip erase, write and verify a program).
 On Windows the cable needs the WinUSB driver (for example via Zadig) while the
 ISP mode is used. Note that a chip erase also removes the RP6 bootloader.
 
+### Open bootloader
+
+`bootloader/` contains an open replacement for the AREXX bootloader of the
+RP6 Robot Base (ATmega32, boot section at 0x7800). It speaks the same serial
+protocol, so the web loader and the original RobotLoader keep working, and it
+reports itself as bootloader version 2.0. It is written with the ISP mode
+(select "RP6 Base Bootloader (ISP only)" and use "Erase and write program").
+The fuses stay as set by AREXX (high fuse 0xCA: 2 KB boot section, boot reset
+vector enabled).
+
 ### Build locally
 
 ```bash

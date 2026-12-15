@@ -27,6 +27,10 @@ for dir in "$EXAMPLES"/*/; do
   cp "$hex" "$OUT/firmware/$name.hex"
 done
 
+echo "Building bootloader"
+make -s -C "$ROOT/bootloader" clean all
+cp "$ROOT/bootloader/rp6base_boot.hex" "$OUT/firmware/RP6Base_BOOTLOADER.hex"
+
 python3 - "$OUT/firmware" <<'PY'
 import json, os, re, sys, datetime
 
@@ -42,7 +46,9 @@ for file in sorted(os.listdir(fw_dir)):
             line = line.strip()
             if line.startswith(':') and line[7:9] == '00':
                 size += int(line[1:3], 16)
-    if pid == 'RP6Base_SELFTEST':
+    if pid == 'RP6Base_BOOTLOADER':
+        group, title = 'Bootloader', 'RP6 Base Bootloader (ISP only)'
+    elif pid == 'RP6Base_SELFTEST':
         group, title = 'Self test', 'RP6 Base Self Test'
     elif pid.startswith('RP6Base_I2C'):
         group, title = 'I2C', pid.replace('RP6Base_', '').replace('_', ' ')
@@ -51,7 +57,7 @@ for file in sorted(os.listdir(fw_dir)):
         title = re.sub(r'^Example_(\d+)_', r'\1 ', pid).replace('_', ' ')
     programs.append({'id': pid, 'title': title, 'group': group, 'file': file, 'bytes': size})
 
-order = {'Self test': 0, 'Examples': 1, 'I2C': 2}
+order = {'Self test': 0, 'Examples': 1, 'I2C': 2, 'Bootloader': 3}
 programs.sort(key=lambda p: (order.get(p['group'], 9), p['id']))
 manifest = {
     'generated': datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds'),
