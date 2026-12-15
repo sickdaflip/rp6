@@ -124,11 +124,9 @@ static uint16_t readBatteryAdc(void)
 static void startApplication(void) __attribute__((noreturn));
 static void startApplication(void)
 {
+	/* The UART stays enabled at 38400 baud, the RP6 library sets it up
+	   again anyway. Only wait until the last byte has left. */
 	uartSetBaud(UBRR_LOW);
-	UCSRB = 0;
-	UCSRA = 0;
-	UBRRH = 0;
-	UBRRL = 0;
 	ADCSRA = 0;
 	PORTC &= ~LED_SL1;
 	DDRC = 0;
