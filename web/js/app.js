@@ -8,6 +8,8 @@ import { SerialLink } from './serial-link.js';
 import { Rp6Bootloader, LoaderError } from './rp6boot.js';
 import { parseIntelHex } from './ihex.js';
 import { LANGUAGES, detectLanguage, translate } from './i18n.js';
+import { FtdiBitbang } from './ftdi-bitbang.js';
+import { AvrIsp, ATMEGA32, describeLock, describeHighFuse, toIntelHex, hex, IspError } from './avr-isp.js';
 
 const TERMINAL_LIMIT = 200000;
 
@@ -15,6 +17,8 @@ const TERMINAL_LIMIT = 200000;
 // typed arrays must not be wrapped in Proxy instances.
 const link = new SerialLink();
 const boot = new Rp6Bootloader(link, {});
+const usb = new FtdiBitbang();
+const isp = new AvrIsp(usb, {});
 let image = null;
 
 function loadSetting(key, fallback) {
@@ -65,10 +69,26 @@ document.addEventListener('alpine:init', () => {
     hideDisplayData: loadSetting('hideDisplayData', true),
     live: null,
     terminalInput: '',
+    ispSupported: FtdiBitbang.isSupported(),
+    ispConnected: false,
+    ispInfo: null,
+    ispProgress: 0,
+    ispSpeed: loadSetting('ispSpeed', 'normal'),
 
     init() {
       document.documentElement.lang = this.lang;
       boot.log = (key, params) => this.addLog(key, params);
+      isp.log = (key, params) => this.addLog(key, params);
+      this.$watch('ispSpeed', (v) => saveSetting('ispSpeed', v));
+      if (this.ispSupported) {
+        navigator.usb.addEventListener('disconnect', (event) => {
+          if (event.device === usb.device || !usb.isOpen) {
+            usb.device = null;
+            this.ispConnected = false;
+            this.busy = false;
+          }
+        });
+      }
       link.onTerminalData = (bytes) => this.appendTerminal(bytes);
       link.onDisconnect = () => {
         this.connected = false;
@@ -108,7 +128,7 @@ document.addEventListener('alpine:init', () => {
     },
 
     reportError(err) {
-      if (err instanceof LoaderError) {
+      if (err instanceof LoaderError || (err && typeof err.key === 'string' && err.key.startsWith('isp.'))) {
         this.addLog(err.key, err.params, 'error');
       } else if (err && err.name === 'NotFoundError') {
         // User closed the port picker.
@@ -322,6 +342,108 @@ document.addEventListener('alpine:init', () => {
       this.terminal = '';
       this.terminalPending = '';
       this.live = null;
+    },
+
+    // ---- ISP programmer (FT232 cable via WebUSB) ----
+
+    async ispConnect() {
+      try {
+        await usb.requestAndOpen();
+        this.ispConnected = true;
+        this.addLog('isp.log.connected');
+      } catch (err) {
+        this.reportError(err);
+      }
+    },
+
+    async ispDisconnect() {
+      await usb.close();
+      this.ispConnected = false;
+    },
+
+    /** Enter programming mode, run the task and always release the robot. */
+    ispRun(task) {
+      return this.run(async () => {
+        this.ispProgress = 0;
+        try {
+          await isp.enter(this.ispSpeed);
+          const signature = await isp.readSignature();
+          const ok = signature.every((b, i) => b === ATMEGA32.signature[i]);
+          if (!ok) throw new IspError('isp.err.signature', { sig: signature.map((b) => hex(b)).join(' ') });
+          await task();
+        } finally {
+          await isp.leave();
+        }
+      });
+    },
+
+    ispReadInfo() {
+      return this.ispRun(async () => {
+        const signature = await isp.readSignature();
+        const fuses = await isp.readFusesAndLock();
+        this.ispInfo = {
+          signature: signature.map((b) => hex(b)).join(' '),
+          lfuse: hex(fuses.lfuse),
+          hfuse: hex(fuses.hfuse),
+          lock: hex(fuses.lock),
+          lockModes: describeLock(fuses.lock),
+          high: describeHighFuse(fuses.hfuse),
+        };
+        this.addLog('isp.log.info', {
+          sig: this.ispInfo.signature, lfuse: this.ispInfo.lfuse, hfuse: this.ispInfo.hfuse, lock: this.ispInfo.lock,
+        });
+      });
+    },
+
+    ispBackup() {
+      return this.ispRun(async () => {
+        const data = await isp.readFlash(ATMEGA32, (done, total) => {
+          this.ispProgress = Math.round((done / total) * 100);
+        });
+        const used = data.reduce((n, b) => n + (b !== 0xff ? 1 : 0), 0);
+        const now = new Date();
+        const pad = (n) => String(n).padStart(2, '0');
+        const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`;
+        const name = `rp6-flash-backup-${stamp}.hex`;
+        const blob = new Blob([toIntelHex(data)], { type: 'text/plain' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = name;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+        this.addLog('isp.log.backup', { name, used });
+        const boot = data.subarray(0x7800);
+        if (boot.every((b) => b === 0xff) || boot.every((b) => b === 0x00)) this.addLog('isp.log.bootEmpty', {}, 'error');
+      });
+    },
+
+    ispErase() {
+      if (!window.confirm(this.t('isp.confirmErase'))) return Promise.resolve();
+      return this.ispRun(async () => {
+        await isp.chipErase(this.ispSpeed);
+        this.ispInfo = null;
+        this.addLog('isp.log.erased');
+      });
+    },
+
+    ispWrite() {
+      if (!image) return Promise.resolve();
+      if (!window.confirm(this.t('isp.confirmWrite', { name: this.imageName }))) return Promise.resolve();
+      return this.ispRun(async () => {
+        await isp.chipErase(this.ispSpeed);
+        this.addLog('isp.log.erased');
+        const pages = await isp.writeFlash(ATMEGA32, image, (done, total) => {
+          this.ispProgress = Math.round((done / total) * 100);
+        });
+        this.ispInfo = null;
+        this.addLog('isp.log.written', { pages, name: this.imageName });
+      });
+    },
+
+    lockText(mode) {
+      return this.t('isp.mode.' + mode);
     },
 
     get batteryText() {

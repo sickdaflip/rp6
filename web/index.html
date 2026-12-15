@@ -191,6 +191,95 @@
             <div class="flex flex-col justify-center rounded-full overflow-hidden bg-blue-600 transition-all duration-300" :style="'width:' + progress + '%'"></div>
           </div>
         </section>
+
+        <!-- ISP programmer -->
+        <section class="bg-white border border-gray-200 rounded-xl shadow-2xs p-5 space-y-4">
+          <div class="flex items-center justify-between gap-3">
+            <h2 class="font-semibold text-gray-900" x-text="t('isp.title')"></h2>
+            <span class="inline-flex items-center gap-x-1.5 py-1 px-2.5 rounded-full text-xs font-medium"
+                  :class="ispConnected ? 'bg-teal-100 text-teal-800' : 'bg-gray-100 text-gray-700'">
+              <span class="size-1.5 rounded-full" :class="ispConnected ? 'bg-teal-600' : 'bg-gray-400'"></span>
+              <span x-text="ispConnected ? t('conn.connected') : t('conn.disconnected')"></span>
+            </span>
+          </div>
+          <p class="text-sm text-gray-500" x-text="t('isp.hint')"></p>
+          <p x-show="!ispSupported" class="text-sm text-red-700" x-text="t('isp.unsupported')"></p>
+
+          <details class="text-sm text-gray-600">
+            <summary class="cursor-pointer font-medium text-gray-700" x-text="t('isp.wiringTitle')"></summary>
+            <table class="mt-2 w-full text-xs">
+              <tbody class="divide-y divide-gray-100">
+                <tr><td class="py-1">TXD (D0)</td><td x-text="t('isp.wire.green')"></td><td>SCK · ISP 7</td></tr>
+                <tr><td class="py-1">RXD (D1)</td><td x-text="t('isp.wire.blue')"></td><td>MISO · ISP 9</td></tr>
+                <tr><td class="py-1">RTS (D2)</td><td x-text="t('isp.wire.yellow')"></td><td>RESET · MRESET</td></tr>
+                <tr><td class="py-1">CTS (D3)</td><td x-text="t('isp.wire.orange')"></td><td>MOSI · ISP 1</td></tr>
+                <tr><td class="py-1">GND</td><td x-text="t('isp.wire.black')"></td><td>GND · ISP 10</td></tr>
+              </tbody>
+            </table>
+            <p class="mt-2 text-xs text-gray-500" x-text="t('isp.driverHint')"></p>
+          </details>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" x-show="!ispConnected" @click="ispConnect()" :disabled="!ispSupported || busy"
+                    class="py-2.5 px-4 text-sm font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50 disabled:pointer-events-none"
+                    x-text="t('isp.connect')"></button>
+            <button type="button" x-show="ispConnected" @click="ispDisconnect()" :disabled="busy"
+                    class="py-2.5 px-4 text-sm font-medium rounded-lg border border-gray-200 bg-white text-gray-800 hover:bg-gray-50 disabled:opacity-50 disabled:pointer-events-none"
+                    x-text="t('conn.disconnect')"></button>
+            <label class="flex items-center gap-2 text-sm text-gray-600 ms-auto">
+              <span x-text="t('isp.speed')"></span>
+              <select x-model="ispSpeed" class="py-2 px-3 pe-8 border border-gray-200 rounded-lg text-sm bg-white">
+                <option value="normal" x-text="t('isp.speedNormal')"></option>
+                <option value="slow" x-text="t('isp.speedSlow')"></option>
+              </select>
+            </label>
+          </div>
+
+          <div class="flex flex-wrap gap-2">
+            <button type="button" @click="ispReadInfo()" :disabled="!ispConnected || busy"
+                    class="py-2 px-3 text-sm font-medium rounded-lg border border-gray-200 bg-white text-gray-800 hover:bg-gray-50 disabled:opacity-50 disabled:pointer-events-none"
+                    x-text="t('isp.readInfo')"></button>
+            <button type="button" @click="ispBackup()" :disabled="!ispConnected || busy"
+                    class="py-2 px-3 text-sm font-medium rounded-lg border border-gray-200 bg-white text-gray-800 hover:bg-gray-50 disabled:opacity-50 disabled:pointer-events-none"
+                    x-text="t('isp.backup')"></button>
+            <button type="button" @click="ispErase()" :disabled="!ispConnected || busy"
+                    class="py-2 px-3 text-sm font-medium rounded-lg border border-red-200 bg-white text-red-700 hover:bg-red-50 disabled:opacity-50 disabled:pointer-events-none"
+                    x-text="t('isp.erase')"></button>
+            <button type="button" @click="ispWrite()" :disabled="!ispConnected || busy || !hasImage"
+                    class="py-2 px-3 text-sm font-medium rounded-lg border border-red-200 bg-white text-red-700 hover:bg-red-50 disabled:opacity-50 disabled:pointer-events-none"
+                    x-text="t('isp.write')"></button>
+          </div>
+
+          <template x-if="ispInfo">
+            <dl class="grid grid-cols-2 gap-3 text-sm">
+              <div class="bg-gray-50 rounded-lg p-3">
+                <dt class="text-gray-500" x-text="t('isp.signature')"></dt>
+                <dd class="font-medium text-gray-900 font-mono" x-text="ispInfo.signature"></dd>
+              </div>
+              <div class="bg-gray-50 rounded-lg p-3">
+                <dt class="text-gray-500" x-text="t('isp.fuses')"></dt>
+                <dd class="font-medium text-gray-900 font-mono" x-text="'L ' + ispInfo.lfuse + ' · H ' + ispInfo.hfuse"></dd>
+              </div>
+              <div class="bg-gray-50 rounded-lg p-3 col-span-2">
+                <dt class="text-gray-500" x-text="t('isp.lock') + ' ' + ispInfo.lock"></dt>
+                <dd class="mt-1 space-y-0.5 text-gray-900">
+                  <div><span class="text-gray-500" x-text="t('isp.lockLb')"></span>: <span x-text="lockText(ispInfo.lockModes.lb)"></span></div>
+                  <div><span class="text-gray-500" x-text="t('isp.lockApp')"></span>:
+                    <span :class="ispInfo.lockModes.blb0 === 'none' ? '' : 'text-red-700 font-medium'" x-text="lockText(ispInfo.lockModes.blb0)"></span></div>
+                  <div><span class="text-gray-500" x-text="t('isp.lockBoot')"></span>: <span x-text="lockText(ispInfo.lockModes.blb1)"></span></div>
+                </dd>
+              </div>
+              <div class="bg-gray-50 rounded-lg p-3 col-span-2">
+                <dt class="text-gray-500" x-text="t('isp.bootSection')"></dt>
+                <dd class="font-medium text-gray-900" x-text="t('isp.bootValue', { start: '0x' + ispInfo.high.bootStart.toString(16).toUpperCase(), size: ispInfo.high.bootSize, reset: ispInfo.high.bootReset ? t('isp.yes') : t('isp.no') })"></dd>
+              </div>
+            </dl>
+          </template>
+
+          <div class="flex w-full h-2 bg-gray-200 rounded-full overflow-hidden" role="progressbar" :aria-valuenow="ispProgress" aria-valuemin="0" aria-valuemax="100">
+            <div class="flex flex-col justify-center rounded-full overflow-hidden bg-blue-600 transition-all duration-300" :style="'width:' + ispProgress + '%'"></div>
+          </div>
+        </section>
       </div>
 
       <!-- Right column -->

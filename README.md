@@ -24,6 +24,24 @@ The bootloader protocol was reconstructed from the behaviour of the original Rob
 experimental option: browsers have to reopen the serial port to change the baud rate,
 which resets the robot on systems that assert RTS when a port is opened.
 
+### ISP programmer
+
+The loader also has an ISP mode for when the bootloader cannot write the flash
+any more. It drives an FT232R USB-UART cable in synchronous bit-bang mode via
+WebUSB and talks to the ATmega32 over the ISP header (read signature, fuses and
+lock bits, back up the flash, chip erase, write and verify a program).
+
+| FT232R pin | Signal | RP6 |
+|---|---|---|
+| TXD (D0) | SCK | ISP pin 7 |
+| RXD (D1) | MISO | ISP pin 9 |
+| RTS (D2) | RESET | MRESET (PROG/UART pin 1) |
+| CTS (D3) | MOSI | ISP pin 1 |
+| GND | GND | ISP pin 10 |
+
+On Windows the cable needs the WinUSB driver (for example via Zadig) while the
+ISP mode is used. Note that a chip erase also removes the RP6 bootloader.
+
 ### Build locally
 
 ```bash
