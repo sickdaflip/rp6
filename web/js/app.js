@@ -400,6 +400,11 @@ document.addEventListener('alpine:init', () => {
         const data = await isp.readFlash(ATMEGA32, (done, total) => {
           this.ispProgress = Math.round((done / total) * 100);
         });
+        // A read-protected chip only shifts back the address byte it was sent.
+        if (data.every((b, i) => b === ((i >> 1) & 0xff))) {
+          this.addLog('isp.log.readLocked', {}, 'error');
+          return;
+        }
         const used = data.reduce((n, b) => n + (b !== 0xff ? 1 : 0), 0);
         const now = new Date();
         const pad = (n) => String(n).padStart(2, '0');
