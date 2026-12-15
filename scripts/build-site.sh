@@ -48,6 +48,8 @@ for file in sorted(os.listdir(fw_dir)):
                 size += int(line[1:3], 16)
     if pid == 'RP6Base_BOOTLOADER':
         group, title = 'Bootloader', 'RP6 Base Bootloader (ISP only)'
+    elif pid == 'RP6Base_OVERDRIVE':
+        group, title = 'OVERDRIVE', 'RP6 OVERDRIVE'
     elif pid == 'RP6Base_SELFTEST':
         group, title = 'Self test', 'RP6 Base Self Test'
     elif pid.startswith('RP6Base_I2C'):
@@ -57,7 +59,7 @@ for file in sorted(os.listdir(fw_dir)):
         title = re.sub(r'^Example_(\d+)_', r'\1 ', pid).replace('_', ' ')
     programs.append({'id': pid, 'title': title, 'group': group, 'file': file, 'bytes': size})
 
-order = {'Self test': 0, 'Examples': 1, 'I2C': 2, 'Bootloader': 3}
+order = {'OVERDRIVE': 0, 'Self test': 1, 'Examples': 2, 'I2C': 3, 'Bootloader': 4}
 programs.sort(key=lambda p: (order.get(p['group'], 9), p['id']))
 manifest = {
     'generated': datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds'),

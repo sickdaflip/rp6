@@ -20,6 +20,8 @@ const boot = new Rp6Bootloader(link, {});
 const usb = new FtdiBitbang();
 const isp = new AvrIsp(usb, {});
 let image = null;
+// Odometry track of RP6 OVERDRIVE, kept outside Alpine's proxies.
+const odTrack = [];
 
 function loadSetting(key, fallback) {
   try {
@@ -69,6 +71,10 @@ document.addEventListener('alpine:init', () => {
     hideDisplayData: loadSetting('hideDisplayData', true),
     live: null,
     terminalInput: '',
+    od: null,
+    odEvents: [],
+    odSpeed: 70,
+    odModes: ['idle', 'explore', 'moth', 'shy', 'remote', 'dance', 'patrol', 'home'],
     ispSupported: FtdiBitbang.isSupported(),
     ispConnected: false,
     ispInfo: null,
@@ -263,6 +269,12 @@ document.addEventListener('alpine:init', () => {
       this.terminalPending = parts.pop();
       let out = '';
       for (const line of parts) {
+        // RP6 OVERDRIVE telemetry: one JSON object per line, never shown as text.
+        if (line.startsWith('@{')) {
+          this.parseOverdrive(line.slice(1));
+          continue;
+        }
+        if (line.startsWith('!') && this.od) this.addOverdriveEvent(line.slice(1));
         this.parseStatusLine(line);
         // RobotLoader graph packets such as <%(1,40,100,x)%> are noise in a plain terminal.
         if (this.hideDisplayData && /^\s*<%/.test(line)) continue;
@@ -284,7 +296,7 @@ document.addEventListener('alpine:init', () => {
     },
 
     get terminalView() {
-      const pending = this.hideDisplayData && /^\s*<%/.test(this.terminalPending) ? '' : this.terminalPending;
+      const pending = (this.hideDisplayData && /^\s*<%/.test(this.terminalPending)) || this.terminalPending.startsWith('@') ? '' : this.terminalPending;
       return this.terminal + pending;
     },
 
@@ -342,6 +354,134 @@ document.addEventListener('alpine:init', () => {
       this.terminal = '';
       this.terminalPending = '';
       this.live = null;
+      this.od = null;
+      this.odEvents = [];
+      odTrack.length = 0;
+    },
+
+    // ---- RP6 OVERDRIVE dashboard ----
+
+    parseOverdrive(json) {
+      let data;
+      try {
+        data = JSON.parse(json);
+      } catch (err) {
+        return;
+      }
+      const first = !this.od;
+      this.od = data;
+      if (first) this.odSpeed = data.cs;
+      const last = odTrack[odTrack.length - 1];
+      if (!last || Math.hypot(last.x - data.x, last.y - data.y) >= 5) {
+        odTrack.push({ x: data.x, y: data.y });
+        if (odTrack.length > 4000) odTrack.splice(0, odTrack.length - 4000);
+      }
+      this.$nextTick(() => this.drawOverdriveMap());
+    },
+
+    addOverdriveEvent(text) {
+      const time = new Date().toLocaleTimeString(this.lang);
+      this.odEvents.unshift({ time, text });
+      if (this.odEvents.length > 8) this.odEvents.pop();
+    },
+
+    async odSend(command) {
+      if (!this.connected || this.busy) return;
+      try {
+        await link.writeText(command + '\n');
+      } catch (err) {
+        this.reportError(err);
+      }
+    },
+
+    odZero() {
+      odTrack.length = 0;
+      this.odSend('zero');
+      this.$nextTick(() => this.drawOverdriveMap());
+    },
+
+    odBar(value, max) {
+      return Math.max(0, Math.min(100, Math.round((value / max) * 100))) + '%';
+    },
+
+    drawOverdriveMap() {
+      const canvas = this.$refs.odMap;
+      if (!canvas || !this.od) return;
+      const ratio = window.devicePixelRatio || 1;
+      const width = canvas.clientWidth;
+      const height = canvas.clientHeight;
+      if (canvas.width !== width * ratio || canvas.height !== height * ratio) {
+        canvas.width = width * ratio;
+        canvas.height = height * ratio;
+      }
+      const ctx = canvas.getContext('2d');
+      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+      ctx.clearRect(0, 0, width, height);
+
+      // Fit track, robot and origin, at least one metre across.
+      const pts = odTrack.concat([{ x: this.od.x, y: this.od.y }, { x: 0, y: 0 }]);
+      let minX = Math.min(...pts.map((p) => p.x)), maxX = Math.max(...pts.map((p) => p.x));
+      let minY = Math.min(...pts.map((p) => p.y)), maxY = Math.max(...pts.map((p) => p.y));
+      const span = Math.max(1000, maxX - minX, maxY - minY) * 1.2;
+      const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+      const scale = Math.min(width, height) / span;
+      // Robot x axis points up on screen, y (left) points left.
+      const toScreen = (p) => [width / 2 - (p.y - cy) * scale, height / 2 - (p.x - cx) * scale];
+
+      // Grid every 100 mm, stronger every metre.
+      ctx.lineWidth = 1;
+      const step = span > 4000 ? 500 : 100;
+      const gx0 = Math.floor((cx - span) / step) * step, gx1 = cx + span;
+      const gy0 = Math.floor((cy - span) / step) * step, gy1 = cy + span;
+      for (let g = gx0; g <= gx1; g += step) {
+        const [, sy] = toScreen({ x: g, y: cy });
+        ctx.strokeStyle = g % 1000 === 0 ? '#d1d5db' : '#f3f4f6';
+        ctx.beginPath(); ctx.moveTo(0, sy); ctx.lineTo(width, sy); ctx.stroke();
+      }
+      for (let g = gy0; g <= gy1; g += step) {
+        const [sx] = toScreen({ x: cx, y: g });
+        ctx.strokeStyle = g % 1000 === 0 ? '#d1d5db' : '#f3f4f6';
+        ctx.beginPath(); ctx.moveTo(sx, 0); ctx.lineTo(sx, height); ctx.stroke();
+      }
+
+      // Track.
+      if (odTrack.length > 1) {
+        ctx.strokeStyle = '#2563eb';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        odTrack.forEach((p, i) => {
+          const [sx, sy] = toScreen(p);
+          if (i === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+        });
+        ctx.stroke();
+      }
+
+      // Origin.
+      const [ox, oy] = toScreen({ x: 0, y: 0 });
+      ctx.strokeStyle = '#0d9488';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(ox, oy, 6, 0, Math.PI * 2); ctx.stroke();
+
+      // Robot: a triangle pointing along its heading (RP6 body is about 180 mm long).
+      const [rx, ry] = toScreen({ x: this.od.x, y: this.od.y });
+      const h = (this.od.h * Math.PI) / 180;
+      const size = Math.max(8, 90 * scale);
+      ctx.save();
+      ctx.translate(rx, ry);
+      ctx.rotate(-h);
+      ctx.fillStyle = this.od.sf ? '#dc2626' : '#111827';
+      ctx.beginPath();
+      ctx.moveTo(0, -size);
+      ctx.lineTo(size * 0.7, size * 0.8);
+      ctx.lineTo(-size * 0.7, size * 0.8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      // Scale label.
+      ctx.fillStyle = '#6b7280';
+      ctx.font = '11px system-ui, sans-serif';
+      ctx.fillText(step === 500 ? '□ 500 mm' : '□ 100 mm', 8, height - 8);
     },
 
     // ---- ISP programmer (FT232 cable via WebUSB) ----

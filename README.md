@@ -24,6 +24,15 @@ The bootloader protocol was reconstructed from the behaviour of the original Rob
 experimental option: browsers have to reopen the serial port to change the baud rate,
 which resets the robot on systems that assert RTS when a port is opened.
 
+### RP6 OVERDRIVE
+
+`RP6Base_OVERDRIVE` is a deliberately over-engineered program for the Robot
+Base: behaviour arbitration (safety, escape, avoid, modes), modes explore,
+moth, shy, TV remote, dance, patrol and home (returns to the start point by
+odometry), battery, stall and over-current guards, a command shell (`help`)
+and JSON telemetry lines starting with `@`. The web loader turns that
+telemetry into a live dashboard with a map of the driven track.
+
 ### ISP programmer
 
 The loader also has an ISP mode for when the bootloader cannot write the flash
