@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RP6 WiFi Bridge – ESP32 installer</title>
+  <meta name="description" content="Install the RP6 WiFi Bridge firmware on a Freenove ESP32-S3 WROOM CAM from the browser.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%232563eb'/><text x='16' y='21' font-size='12' font-family='Arial' font-weight='700' text-anchor='middle' fill='white'>RP6</text></svg>">
+  <!--
+    RP6 WiFi Bridge installer page
+    Copyright (c) 2026 Philipp Breitsprecher
+    SPDX-License-Identifier: MIT
+  -->
+  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.1"></script>
+  <script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
+  <style type="text/tailwindcss">
+    esp-web-install-button button[slot=activate] { @apply py-2.5 px-4 inline-flex items-center gap-2 text-sm font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700 cursor-pointer; }
+  </style>
+</head>
+<body class="bg-gray-50 text-gray-800 antialiased">
+  <header class="bg-white border-b border-gray-200">
+    <div class="max-w-4xl mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="size-10 rounded-xl bg-blue-600 text-white grid place-items-center font-bold text-sm">RP6</div>
+        <div>
+          <h1 class="text-lg font-semibold text-gray-900" data-i="title">RP6 WiFi Bridge</h1>
+          <p class="text-sm text-gray-500" data-i="subtitle">Firmware for the ESP32-S3 on the expansion board</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-3">
+        <a href="./" class="text-sm text-blue-600 hover:underline" data-i="back">RP6 Web Loader</a>
+        <select id="lang" class="py-2 px-3 border border-gray-200 rounded-lg text-sm bg-white"></select>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-4xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+    <section class="bg-white border border-gray-200 rounded-xl shadow-2xs p-5">
+      <h2 class="font-semibold text-gray-900 mb-3" data-i="install.title">First installation over USB</h2>
+      <ol class="list-decimal ps-5 space-y-2 text-sm">
+        <li data-i="install.s1">Pull the ESP out of the expansion board. USB must never power the RP6 through the 5V pin.</li>
+        <li data-i="install.s2">Connect the ESP to the computer with a USB-C cable; either socket works.</li>
+        <li data-i="install.s3">Click Install and choose the port. Chrome or Edge on a desktop computer is required.</li>
+        <li data-i="install.s4">Put the ESP back on the expansion board and switch the RP6 on. It opens the access point RP6-xxxx (password rp6robot). Open http://192.168.4.1/ and enter your WiFi under Settings.</li>
+      </ol>
+      <div class="mt-5 flex flex-wrap items-center gap-4">
+        <esp-web-install-button manifest="esp32/manifest.json">
+          <button slot="activate" data-i="install.button">Install</button>
+          <span slot="unsupported" class="text-sm text-red-600" data-i="install.unsupported">This browser cannot access USB ports. Please use Chrome or Edge on a desktop computer.</span>
+          <span slot="not-allowed" class="text-sm text-red-600" data-i="install.https">The installer needs HTTPS.</span>
+        </esp-web-install-button>
+        <span class="text-sm text-gray-500" id="ver"></span>
+      </div>
+    </section>
+
+    <section class="bg-white border border-gray-200 rounded-xl shadow-2xs p-5">
+      <h2 class="font-semibold text-gray-900 mb-3" data-i="update.title">Updates later</h2>
+      <p class="text-sm" data-i="update.text">Once installed, the bridge updates over WiFi: open its page, go to Settings and upload firmware.bin.</p>
+      <p class="text-sm mt-3"><a class="text-blue-600 hover:underline" href="esp32/firmware.bin" download data-i="update.link">Download firmware.bin</a></p>
+    </section>
+
+    <section class="bg-white border border-gray-200 rounded-xl shadow-2xs p-5">
+      <h2 class="font-semibold text-gray-900 mb-3" data-i="feat.title">What it does</h2>
+      <ul class="list-disc ps-5 space-y-1.5 text-sm">
+        <li data-i="feat.1">Drive the RP6 with a joystick in the browser, with the live camera picture</li>
+        <li data-i="feat.2">Live telemetry and modes of RP6 OVERDRIVE and RP6 LightHunter</li>
+        <li data-i="feat.3">Upload RP6 programs over WiFi, the ESP resets the RP6 into its bootloader</li>
+        <li data-i="feat.4">Serial terminal, I²C scan and firmware updates over the air</li>
+      </ul>
+    </section>
+  </main>
+
+<script>
+const I18N = {
+  en: {
+    title: 'RP6 WiFi Bridge', subtitle: 'Firmware for the ESP32-S3 on the expansion board', back: 'RP6 Web Loader',
+    'install.title': 'First installation over USB',
+    'install.s1': 'Pull the ESP out of the expansion board. USB must never power the RP6 through the 5V pin.',
+    'install.s2': 'Connect the ESP to the computer with a USB-C cable; either socket works.',
+    'install.s3': 'Click Install and choose the port. Chrome or Edge on a desktop computer is required.',
+    'install.s4': 'Put the ESP back on the expansion board and switch the RP6 on. It opens the access point RP6-xxxx (password rp6robot). Open http://192.168.4.1/ and enter your WiFi under Settings.',
+    'install.button': 'Install', 'install.unsupported': 'This browser cannot access USB ports. Please use Chrome or Edge on a desktop computer.', 'install.https': 'The installer needs HTTPS.',
+    'update.title': 'Updates later', 'update.text': 'Once installed, the bridge updates over WiFi: open its page, go to Settings and upload firmware.bin.', 'update.link': 'Download firmware.bin',
+    'feat.title': 'What it does', 'feat.1': 'Drive the RP6 with a joystick in the browser, with the live camera picture', 'feat.2': 'Live telemetry and modes of RP6 OVERDRIVE and RP6 LightHunter',
+    'feat.3': 'Upload RP6 programs over WiFi, the ESP resets the RP6 into its bootloader', 'feat.4': 'Serial terminal, I²C scan and firmware updates over the air', version: 'Version {v}'
+  },
+  de: {
+    title: 'RP6 WiFi Bridge', subtitle: 'Firmware für den ESP32-S3 auf der Experimentierplatine', back: 'RP6 Web Loader',
+    'install.title': 'Erstinstallation per USB',
+    'install.s1': 'Den ESP aus der Experimentierplatine ziehen. USB darf den RP6 nie über den 5V-Pin versorgen.',
+    'install.s2': 'Den ESP per USB-C-Kabel mit dem Rechner verbinden, egal an welcher der beiden Buchsen.',
+    'install.s3': 'Auf Installieren klicken und den Port wählen. Nötig ist Chrome oder Edge auf einem Desktop-Rechner.',
+    'install.s4': 'Den ESP wieder auf die Experimentierplatine stecken und den RP6 einschalten. Er öffnet den Access Point RP6-xxxx (Passwort rp6robot). http://192.168.4.1/ öffnen und unter Einstellungen das eigene WLAN eintragen.',
+    'install.button': 'Installieren', 'install.unsupported': 'Dieser Browser kann nicht auf USB-Ports zugreifen. Bitte Chrome oder Edge auf einem Desktop-Rechner verwenden.', 'install.https': 'Der Installer braucht HTTPS.',
+    'update.title': 'Spätere Updates', 'update.text': 'Nach der Installation aktualisiert sich die Bridge per WLAN: Ihre Seite öffnen, unter Einstellungen firmware.bin hochladen.', 'update.link': 'firmware.bin herunterladen',
+    'feat.title': 'Was sie kann', 'feat.1': 'Den RP6 per Joystick im Browser fahren, mit Live-Kamerabild', 'feat.2': 'Live-Telemetrie und Modi von RP6 OVERDRIVE und RP6 LightHunter',
+    'feat.3': 'RP6-Programme per WLAN hochladen, der ESP setzt den RP6 dafür in den Bootloader', 'feat.4': 'Serielles Terminal, I²C-Scan und Firmware-Updates per WLAN', version: 'Version {v}'
+  },
+  es: {
+    title: 'RP6 WiFi Bridge', subtitle: 'Firmware para el ESP32-S3 de la placa de expansión', back: 'RP6 Web Loader',
+    'install.title': 'Primera instalación por USB',
+    'install.s1': 'Retira el ESP de la placa de expansión. El USB nunca debe alimentar el RP6 a través del pin de 5V.',
+    'install.s2': 'Conecta el ESP al ordenador con un cable USB-C; sirve cualquiera de los dos conectores.',
+    'install.s3': 'Pulsa Instalar y elige el puerto. Se necesita Chrome o Edge en un ordenador de escritorio.',
+    'install.s4': 'Vuelve a colocar el ESP en la placa y enciende el RP6. Abre el punto de acceso RP6-xxxx (contraseña rp6robot). Abre http://192.168.4.1/ e introduce tu WiFi en Ajustes.',
+    'install.button': 'Instalar', 'install.unsupported': 'Este navegador no puede acceder a puertos USB. Usa Chrome o Edge en un ordenador de escritorio.', 'install.https': 'El instalador necesita HTTPS.',
+    'update.title': 'Actualizaciones posteriores', 'update.text': 'Una vez instalado, el puente se actualiza por WiFi: abre su página, ve a Ajustes y sube firmware.bin.', 'update.link': 'Descargar firmware.bin',
+    'feat.title': 'Qué hace', 'feat.1': 'Conducir el RP6 con un joystick en el navegador, con imagen de cámara en vivo', 'feat.2': 'Telemetría en vivo y modos de RP6 OVERDRIVE y RP6 LightHunter',
+    'feat.3': 'Cargar programas del RP6 por WiFi; el ESP reinicia el RP6 en su bootloader', 'feat.4': 'Terminal serie, escaneo I²C y actualizaciones de firmware por WiFi', version: 'Versión {v}'
+  },
+  fr: {
+    title: 'RP6 WiFi Bridge', subtitle: 'Firmware pour l’ESP32-S3 de la carte d’extension', back: 'RP6 Web Loader',
+    'install.title': 'Première installation par USB',
+    'install.s1': 'Retirez l’ESP de la carte d’extension. L’USB ne doit jamais alimenter le RP6 par la broche 5V.',
+    'install.s2': 'Reliez l’ESP à l’ordinateur avec un câble USB-C ; l’une ou l’autre prise convient.',
+    'install.s3': 'Cliquez sur Installer et choisissez le port. Chrome ou Edge sur un ordinateur de bureau est nécessaire.',
+    'install.s4': 'Remettez l’ESP sur la carte et allumez le RP6. Il ouvre le point d’accès RP6-xxxx (mot de passe rp6robot). Ouvrez http://192.168.4.1/ et saisissez votre WiFi dans Réglages.',
+    'install.button': 'Installer', 'install.unsupported': 'Ce navigateur ne peut pas accéder aux ports USB. Utilisez Chrome ou Edge sur un ordinateur de bureau.', 'install.https': 'L’installateur nécessite HTTPS.',
+    'update.title': 'Mises à jour ultérieures', 'update.text': 'Une fois installée, la passerelle se met à jour par WiFi : ouvrez sa page, allez dans Réglages et chargez firmware.bin.', 'update.link': 'Télécharger firmware.bin',
+    'feat.title': 'Ce qu’elle fait', 'feat.1': 'Conduire le RP6 avec un joystick dans le navigateur, avec l’image de la caméra en direct', 'feat.2': 'Télémétrie en direct et modes de RP6 OVERDRIVE et RP6 LightHunter',
+    'feat.3': 'Charger des programmes RP6 par WiFi ; l’ESP remet le RP6 dans son bootloader', 'feat.4': 'Terminal série, scan I²C et mises à jour du firmware par WiFi', version: 'Version {v}'
+  }
+};
+I18N['en-GB'] = Object.assign({}, I18N.en);
+const LANGS = [['en', 'English (US)'], ['en-GB', 'English (UK)'], ['de', 'Deutsch'], ['es', 'Español'], ['fr', 'Français']];
+let lang = localStorage.getItem('rp6espLang') || (() => {
+  const n = (navigator.language || 'en').toLowerCase();
+  if (n.startsWith('en-gb')) return 'en-GB';
+  return I18N[n.slice(0, 2)] ? n.slice(0, 2) : 'en';
+})();
+let version = '';
+function apply() {
+  const d = I18N[lang] || I18N.en;
+  document.documentElement.lang = lang;
+  document.querySelectorAll('[data-i]').forEach((el) => { el.textContent = d[el.dataset.i] || I18N.en[el.dataset.i]; });
+  document.getElementById('ver').textContent = version ? d.version.replace('{v}', version) : '';
+}
+const sel = document.getElementById('lang');
+sel.innerHTML = LANGS.map(([c, n]) => `<option value="${c}">${n}</option>`).join('');
+sel.value = lang;
+sel.onchange = () => { lang = sel.value; localStorage.setItem('rp6espLang', lang); apply(); };
+fetch('esp32/manifest.json').then((r) => r.json()).then((m) => { version = m.version; apply(); }).catch(() => {});
+apply();
+</script>
+</body>
+</html>

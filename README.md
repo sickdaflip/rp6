@@ -52,6 +52,38 @@ OVERDRIVE telemetry, so the web loader dashboard shows track and light values;
 commands: `start`, `stop`, `status`, `speed <30..120>`, `tele <ms|off>`,
 `zero`.
 
+### RP6 WiFi Bridge (ESP32-S3)
+
+`esp32/` holds the firmware for a Freenove ESP32-S3 WROOM CAM on the RP6
+expansion board (wiring: UART via USRBUS Y1/Y2, reset via XBUS MRESET, I²C and
+INT1 via XBUS, all through 3.3 V/5 V level shifters). It is a PlatformIO
+project:
+
+```sh
+cd esp32 && pio run            # build
+pio run -t upload              # flash over USB (ESP removed from the robot)
+```
+
+The first installation also works from the browser on the
+[installer page](https://sickdaflip.github.io/rp6/esp32.html). Later updates
+go over WiFi from the bridge's settings page.
+
+Without a known network the bridge opens the access point `RP6-xxxx`
+(password `rp6robot`) with a captive portal at `http://192.168.4.1/`. After
+joining your WiFi it is reachable as `http://rp6.local/`. The web app offers:
+
+- live camera (MJPEG on port 81) and a joystick; it sends `drive <left> <right>`
+  every 100 ms, which RP6 OVERDRIVE turns into wheel speeds and stops on its own
+  when the commands stop (300 ms)
+- telemetry tiles, odometry track and mode buttons for OVERDRIVE and LightHunter
+- serial terminal with the last 4 KB of output replayed on connect
+- program upload over WiFi: the browser parses the .hex file (from the GitHub
+  list or a local file), the ESP resets the RP6 and runs the bootloader protocol
+- WiFi setup, camera settings, I²C scan and OTA firmware update
+
+The bootloader protocol in `esp32/src/rp6_link.cpp` was tested against the
+open bootloader in simavr, at 38400 and 500000 baud.
+
 ### ISP programmer
 
 The loader also has an ISP mode for when the bootloader cannot write the flash

@@ -1,0 +1,787 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#2563eb">
+<title>RP6 WiFi</title>
+<!--
+  RP6 WiFi Bridge - web app served by the ESP32-S3
+  Copyright (c) 2026 Philipp Breitsprecher
+  SPDX-License-Identifier: MIT
+  Self-contained on purpose: it must work on the robot's own access point
+  without internet access.
+-->
+<style>
+:root{--bg:#f9fafb;--card:#fff;--ink:#1f2937;--muted:#6b7280;--line:#e5e7eb;--soft:#f3f4f6;--blue:#2563eb;--blue-soft:#eff6ff;--red:#dc2626;--red-soft:#fef2f2;--green:#16a34a;--green-soft:#f0fdf4;--amber:#d97706;--amber-soft:#fffbeb;--shadow:0 1px 2px rgba(0,0,0,.05);color-scheme:light}
+:root.dark{--bg:#0a0a0a;--card:#171717;--ink:#e5e5e5;--muted:#a3a3a3;--line:#262626;--soft:#202020;--blue:#3b82f6;--blue-soft:#172554;--red:#f87171;--red-soft:#3b0d0d;--green:#4ade80;--green-soft:#052e16;--amber:#fbbf24;--amber-soft:#3a2a05;color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:14px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+button,input,select{font:inherit;color:inherit}
+header{position:sticky;top:0;z-index:10;background:var(--card);border-bottom:1px solid var(--line)}
+.bar{max-width:1200px;margin:0 auto;display:flex;align-items:center;gap:12px;padding:10px 16px;flex-wrap:wrap}
+.brand{font-weight:600;font-size:16px;display:flex;align-items:center;gap:8px}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--muted);display:inline-block}
+.dot.on{background:var(--green)}.dot.busy{background:#c026d3}
+nav{display:flex;gap:4px;background:var(--soft);padding:4px;border-radius:10px}
+nav button{border:0;background:none;padding:6px 12px;border-radius:7px;cursor:pointer;color:var(--muted);font-weight:500}
+nav button.act{background:var(--card);color:var(--ink);box-shadow:var(--shadow)}
+.grow{flex:1}
+main{max-width:1200px;margin:0 auto;padding:16px;padding-bottom:calc(16px + env(safe-area-inset-bottom))}
+.grid{display:grid;gap:16px}
+@media(min-width:900px){.g2{grid-template-columns:1.4fr 1fr}.g2e{grid-template-columns:1fr 1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:16px}
+.card h2{margin:0 0 12px;font-size:15px;font-weight:600}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.btn{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:7px 12px;cursor:pointer;font-weight:500;box-shadow:var(--shadow);white-space:nowrap}
+.btn:hover{background:var(--soft)}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn.pri{background:var(--blue);border-color:var(--blue);color:#fff}
+.btn.pri:hover{filter:brightness(1.08)}
+.btn.dng{background:var(--red);border-color:var(--red);color:#fff}
+.btn.sel{background:var(--blue-soft);border-color:var(--blue);color:var(--blue)}
+.btn.sm{padding:4px 9px;font-size:13px}
+input[type=text],input[type=password],select{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:7px 10px;width:100%}
+input[type=range]{width:100%;accent-color:var(--blue)}
+input[type=checkbox]{accent-color:var(--blue);width:16px;height:16px}
+label.chk{display:flex;gap:8px;align-items:center;cursor:pointer}
+.muted{color:var(--muted)}.small{font-size:12px}
+.badge{display:inline-flex;align-items:center;gap:6px;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:500;background:var(--soft);color:var(--muted)}
+.badge.ok{background:var(--green-soft);color:var(--green)}.badge.err{background:var(--red-soft);color:var(--red)}.badge.warn{background:var(--amber-soft);color:var(--amber)}.badge.info{background:var(--blue-soft);color:var(--blue)}
+.cam{position:relative;background:#000;border-radius:10px;overflow:hidden;aspect-ratio:4/3;display:flex;align-items:center;justify-content:center}
+.cam img{width:100%;height:100%;object-fit:contain;display:block}
+.cam .over{position:absolute;inset:auto 8px 8px auto;display:flex;gap:6px}
+.cam .hint{color:#9ca3af;position:absolute}
+.pad{touch-action:none;user-select:none;-webkit-user-select:none;width:min(100%,240px);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,var(--soft) 0,var(--soft) 60%,var(--line) 61%,var(--soft) 62%);border:1px solid var(--line);position:relative;margin:0 auto;cursor:grab}
+.knob{position:absolute;width:30%;height:30%;left:35%;top:35%;border-radius:50%;background:var(--blue);box-shadow:0 4px 12px rgba(37,99,235,.4);pointer-events:none;transition:transform .08s}
+.pad.active .knob{transition:none}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}
+.tile{background:var(--soft);border-radius:8px;padding:8px 10px}
+.tile b{display:block;font-size:16px;font-weight:600}
+.tile span{font-size:12px;color:var(--muted)}
+.meter{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin-top:4px}
+.meter i{display:block;height:100%;background:var(--blue)}
+.term{background:#0b0f19;color:#d1d5db;font:12.5px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;border-radius:10px;padding:10px 12px;height:min(60vh,520px);overflow:auto;white-space:pre-wrap;word-break:break-all}
+.term .ev{color:#fbbf24}.term .me{color:#60a5fa}
+.log{max-height:220px;overflow:auto;font-size:13px}
+.log div{padding:3px 0;border-bottom:1px dashed var(--line)}
+.prog{height:10px;background:var(--soft);border-radius:5px;overflow:hidden}
+.prog i{display:block;height:100%;width:0;background:var(--blue);transition:width .15s}
+.list{border:1px solid var(--line);border-radius:10px;max-height:320px;overflow:auto}
+.list button{display:flex;justify-content:space-between;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:none;padding:8px 12px;cursor:pointer}
+.list button:hover{background:var(--soft)}.list button.sel{background:var(--blue-soft);color:var(--blue)}
+.list .grp{padding:6px 12px;font-size:12px;font-weight:600;color:var(--muted);background:var(--soft)}
+canvas{width:100%;display:block;border-radius:8px;background:var(--soft)}
+dl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:0}dt{color:var(--muted)}dd{margin:0}
+.hide{display:none!important}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--card);padding:9px 14px;border-radius:9px;font-weight:500;z-index:50;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+.modes{display:flex;flex-wrap:wrap;gap:6px}
+@media(max-width:899px){#tab-drive>.grid{display:contents}.o1{order:1}.o2{order:2}.o3{order:3}.o4{order:4}.o5{order:5}}
+kbd{border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 4px;font-size:11px}
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <div class="brand"><span id="conn" class="dot"></span>RP6 WiFi</div>
+    <nav id="tabs">
+      <button data-tab="drive" class="act" data-i="tab.drive">Drive</button>
+      <button data-tab="term" data-i="tab.term">Terminal</button>
+      <button data-tab="prog" data-i="tab.prog">Programs</button>
+      <button data-tab="set" data-i="tab.set">Settings</button>
+    </nav>
+    <div class="grow"></div>
+    <span id="hdrBat" class="badge hide"></span>
+    <select id="lang" style="width:auto"></select>
+    <button id="theme" class="btn sm" title="Theme">◐</button>
+  </div>
+</header>
+
+<main>
+<!-- Drive -->
+<section id="tab-drive" class="grid g2">
+  <div class="grid">
+    <div class="card o1">
+      <div class="cam" id="camBox">
+        <img id="camImg" alt="">
+        <span class="hint" id="camHint" data-i="cam.off">Camera off</span>
+        <div class="over">
+          <button class="btn sm" id="camToggle" data-i="cam.start">Start camera</button>
+          <button class="btn sm" id="camSnap" data-i="cam.snap">Photo</button>
+        </div>
+      </div>
+    </div>
+    <div class="card o4">
+      <div class="row" style="justify-content:space-between;margin-bottom:10px">
+        <h2 style="margin:0" data-i="tele.title">Telemetry</h2>
+        <span id="teleState" class="badge" data-i="tele.none">no telemetry</span>
+      </div>
+      <p id="teleHint" class="muted small" data-i="tele.hint">Start RP6 OVERDRIVE or RP6 LightHunter on the robot to see live values here.</p>
+      <div class="tiles" id="tiles"></div>
+      <canvas id="map" height="220" style="margin-top:10px"></canvas>
+    </div>
+  </div>
+  <div class="grid" style="align-content:start">
+    <div class="card o2">
+      <h2 data-i="drive.title">Drive</h2>
+      <div class="pad" id="pad"><div class="knob" id="knob"></div></div>
+      <div style="margin-top:14px">
+        <div class="row" style="justify-content:space-between"><span data-i="drive.max">Top speed</span><b id="maxV">80</b></div>
+        <input type="range" id="maxSpeed" min="30" max="160" step="10" value="80">
+      </div>
+      <p class="muted small" data-i="drive.keys">Keys: W A S D or arrow keys, space stops.</p>
+      <div class="row">
+        <button class="btn dng" id="stopBtn" data-i="drive.stop">Stop</button>
+        <button class="btn" id="startBtn" data-i="rp6.start">Start program</button>
+        <button class="btn" id="resetBtn" data-i="rp6.reset">Reset</button>
+      </div>
+    </div>
+    <div class="card o3">
+      <h2 data-i="mode.title">Mode</h2>
+      <div class="modes" id="modes"></div>
+    </div>
+    <div class="card o5">
+      <h2 data-i="ev.title">Events</h2>
+      <div class="log" id="events"></div>
+    </div>
+  </div>
+</section>
+
+<!-- Terminal -->
+<section id="tab-term" class="hide">
+  <div class="card">
+    <div class="row" style="justify-content:space-between;margin-bottom:10px">
+      <h2 style="margin:0" data-i="term.title">RP6 serial</h2>
+      <div class="row">
+        <label class="chk small"><input type="checkbox" id="showTele"><span data-i="term.showTele">Show telemetry lines</span></label>
+        <label class="chk small"><input type="checkbox" id="autoScroll" checked><span data-i="term.auto">Auto scroll</span></label>
+        <button class="btn sm" id="clearTerm" data-i="term.clear">Clear</button>
+      </div>
+    </div>
+    <div class="term" id="term"></div>
+    <form class="row" id="sendForm" style="margin-top:10px">
+      <input type="text" id="sendLine" autocomplete="off" style="flex:1" data-ip="term.ph">
+      <button class="btn pri" data-i="term.send">Send</button>
+    </form>
+    <div class="row" style="margin-top:8px">
+      <span class="muted small" data-i="term.quick">Quick:</span>
+      <button class="btn sm q" data-q="help">help</button>
+      <button class="btn sm q" data-q="status">status</button>
+      <button class="btn sm q" data-q="stop">stop</button>
+      <button class="btn sm q" data-q="start">start</button>
+      <button class="btn sm q" data-q="tele 250">tele 250</button>
+      <button class="btn sm q" data-q="tele off">tele off</button>
+    </div>
+  </div>
+</section>
+
+<!-- Programs -->
+<section id="tab-prog" class="grid g2e hide">
+  <div class="card">
+    <h2 data-i="prog.choose">Choose a program</h2>
+    <div class="list" id="progList"><div class="grp" data-i="prog.loading">Loading list…</div></div>
+    <p class="muted small" data-i="prog.listHint">The list comes from the RP6 Web Loader on GitHub. Without internet access, pick a .hex file instead.</p>
+    <div class="row"><input type="file" id="hexFile" accept=".hex"></div>
+  </div>
+  <div class="card">
+    <h2 data-i="prog.upload">Upload to the RP6</h2>
+    <dl style="margin-bottom:12px">
+      <dt data-i="prog.file">Program</dt><dd id="pName">–</dd>
+      <dt data-i="prog.size">Size</dt><dd id="pSize">–</dd>
+    </dl>
+    <div class="grid" style="gap:8px;margin-bottom:12px">
+      <label class="chk"><input type="checkbox" id="optRun" checked><span data-i="prog.run">Start after upload</span></label>
+      <label class="chk"><input type="checkbox" id="optHs"><span data-i="prog.hs">High speed (500 kBaud)</span></label>
+      <label class="chk"><input type="checkbox" id="optForce"><span data-i="prog.force">Upload even with low battery</span></label>
+    </div>
+    <div class="row" style="margin-bottom:12px">
+      <button class="btn pri" id="uploadBtn" disabled data-i="prog.go">Upload</button>
+      <button class="btn" id="infoBtn" data-i="prog.info">Bootloader info</button>
+    </div>
+    <div class="prog"><i id="upBar"></i></div>
+    <p class="small muted" id="upText"></p>
+    <div class="log" id="upLog"></div>
+  </div>
+</section>
+
+<!-- Settings -->
+<section id="tab-set" class="grid g2e hide">
+  <div class="card">
+    <h2 data-i="wifi.title">WiFi</h2>
+    <dl id="wifiInfo" style="margin-bottom:12px"></dl>
+    <div class="row" style="margin-bottom:8px"><button class="btn" id="scanBtn" data-i="wifi.scan">Search networks</button></div>
+    <div class="list hide" id="scanList" style="margin-bottom:10px"></div>
+    <form id="wifiForm" class="grid" style="gap:8px">
+      <input type="text" id="wSsid" data-ip="wifi.ssid" autocomplete="off">
+      <input type="password" id="wPass" data-ip="wifi.pass" autocomplete="new-password">
+      <div class="row"><button class="btn pri" data-i="wifi.save">Save and connect</button></div>
+    </form>
+    <p class="muted small" data-i="wifi.hint">Without a known network the robot opens its own access point. Afterwards it is reachable as http://rp6.local/.</p>
+  </div>
+  <div class="card">
+    <h2 data-i="cam.title">Camera</h2>
+    <div class="grid" style="gap:10px">
+      <label><span class="small muted" data-i="cam.size">Resolution</span>
+        <select id="cSize">
+          <option value="5">QVGA 320×240</option><option value="6">CIF 400×296</option><option value="7">HVGA 480×320</option>
+          <option value="8">VGA 640×480</option><option value="9">SVGA 800×600</option><option value="10">XGA 1024×768</option><option value="11">HD 1280×720</option>
+        </select></label>
+      <label><span class="small muted" data-i="cam.quality">JPEG quality (lower = better)</span> <b id="cQv"></b>
+        <input type="range" id="cQ" min="6" max="40"></label>
+      <label><span class="small muted" data-i="cam.bright">Brightness</span> <b id="cBv"></b>
+        <input type="range" id="cB" min="-2" max="2"></label>
+      <label class="chk"><input type="checkbox" id="cV"><span data-i="cam.vflip">Flip vertically</span></label>
+      <label class="chk"><input type="checkbox" id="cH"><span data-i="cam.hmirror">Mirror horizontally</span></label>
+    </div>
+  </div>
+  <div class="card">
+    <h2 data-i="sys.title">Bridge</h2>
+    <dl id="sysInfo" style="margin-bottom:12px"></dl>
+    <div class="row" style="margin-bottom:10px">
+      <button class="btn" id="i2cBtn" data-i="sys.i2c">Scan I²C bus</button>
+      <button class="btn" id="restartBtn" data-i="sys.restart">Restart ESP</button>
+    </div>
+    <p class="small" id="i2cOut"></p>
+  </div>
+  <div class="card">
+    <h2 data-i="ota.title">ESP firmware update</h2>
+    <p class="muted small" data-i="ota.hint">Choose firmware.bin from the build. The ESP restarts afterwards.</p>
+    <div class="row" style="margin-bottom:10px"><input type="file" id="otaFile" accept=".bin"></div>
+    <div class="row" style="margin-bottom:10px"><button class="btn pri" id="otaBtn" disabled data-i="ota.go">Update</button></div>
+    <div class="prog"><i id="otaBar"></i></div>
+  </div>
+</section>
+</main>
+
+<div id="toast" class="toast hide"></div>
+
+<script>
+'use strict';
+/* ------------------------------------------------------------------ i18n */
+const I18N = {
+  en: {
+    'tab.drive':'Drive','tab.term':'Terminal','tab.prog':'Programs','tab.set':'Settings',
+    'cam.off':'Camera off','cam.start':'Start camera','cam.stop':'Stop camera','cam.snap':'Photo','cam.none':'No camera found',
+    'tele.title':'Telemetry','tele.none':'no telemetry','tele.live':'live','tele.hint':'Start RP6 OVERDRIVE or RP6 LightHunter on the robot to see live values here.',
+    't.mode':'Mode','t.beh':'Behaviour','t.bat':'Battery','t.speed':'Speed L / R','t.light':'Light L / R','t.cur':'Current L / R','t.bump':'Bumper','t.acs':'Obstacle','t.pos':'Position','t.safety':'Safety','t.none':'none','t.left':'left','t.right':'right','t.both':'both','t.peak':'Light peak',
+    'drive.title':'Drive','drive.max':'Top speed','drive.keys':'Keys: W A S D or arrow keys, space stops.','drive.stop':'Stop',
+    'rp6.start':'Start program','rp6.reset':'Reset','mode.title':'Mode','mode.none':'Modes appear as soon as a program sends telemetry.',
+    'ev.title':'Events','term.title':'RP6 serial','term.showTele':'Show telemetry lines','term.auto':'Auto scroll','term.clear':'Clear','term.ph':'Command for the RP6, e.g. help','term.send':'Send','term.quick':'Quick:',
+    'prog.choose':'Choose a program','prog.loading':'Loading list…','prog.offline':'List not reachable (no internet?)','prog.listHint':'The list comes from the RP6 Web Loader on GitHub. Without internet access, pick a .hex file instead.',
+    'prog.upload':'Upload to the RP6','prog.file':'Program','prog.size':'Size','prog.run':'Start after upload','prog.hs':'High speed (500 kBaud)','prog.force':'Upload even with low battery','prog.go':'Upload','prog.info':'Bootloader info',
+    'prog.sending':'Sending image to the ESP…','prog.page':'Page {p} of {n}','prog.done':'Done: {bytes} bytes in {ms} ms, CRC {crc}','prog.started':'Program started.','prog.hexErr':'HEX file error: {msg}',
+    'info.ok':'{name}, bootloader {fw} ({tag}), battery {ub} V','wifi.title':'WiFi','wifi.scan':'Search networks','wifi.ssid':'Network name (SSID)','wifi.pass':'Password','wifi.save':'Save and connect',
+    'wifi.hint':'Without a known network the robot opens its own access point. Afterwards it is reachable as http://rp6.local/.','wifi.saved':'Saved, connecting…',
+    'wifi.mode':'Connection','wifi.sta':'Network','wifi.ap':'Own access point','wifi.ip':'Address','wifi.rssi':'Signal','wifi.apPass':'AP password','wifi.none':'not connected',
+    'cam.title':'Camera','cam.size':'Resolution','cam.quality':'JPEG quality (lower = better)','cam.bright':'Brightness','cam.vflip':'Flip vertically','cam.hmirror':'Mirror horizontally',
+    'sys.title':'Bridge','sys.fw':'Firmware','sys.up':'Uptime','sys.heap':'Free RAM','sys.psram':'Free PSRAM','sys.cam':'Camera','sys.int1':'INT1','sys.clients':'Web clients','sys.i2c':'Scan I²C bus','sys.restart':'Restart ESP','sys.i2cNone':'No device answered.','sys.i2cFound':'Found: {list}','sys.restarting':'Restarting…',
+    'ota.title':'ESP firmware update','ota.hint':'Choose firmware.bin from the build. The ESP restarts afterwards.','ota.go':'Update','ota.done':'Update done, restarting…',
+    'ws.lost':'Connection lost, reconnecting…','ws.back':'Connected',
+    'log.reset':'Reset, waiting for the bootloader…','log.highSpeed':'Switching to 500 kBaud…','log.uploading':'Writing {start}–{end}','log.retry':'Page {page}: CRC error, retry {retry}',
+    'err.noBanner':'The bootloader does not answer. Is the RP6 switched on and the reset line connected?','err.noId':'No answer to the ID request.','err.boardNotSupported':'This board cannot be programmed here.','err.tooLarge':'The program is too large.',
+    'err.lowBattery':'Battery too low for a safe upload. Charge it or tick "upload even with low battery".','err.highSpeed':'High speed failed, try without.','err.idMismatch':'ID mismatch after the speed change.','err.noGo':'The bootloader did not confirm the upload.',
+    'err.timeout':'Timeout on page {page}.','err.crc':'Too many CRC errors on page {page}.','err.verify':'Verify error on page {page}.','err.range':'Address out of range.','err.busy':'Busy, a bootloader session is running.','err.imageSize':'Invalid image size.','err.memory':'The ESP is out of memory.',
+    'err.cam':'Camera error.','err.body':'Invalid request.','err.otaBegin':'Update could not start.','err.otaWrite':'Update write error.','err.otaEnd':'Update incomplete or invalid.','err.net':'Network error.'
+  },
+  de: {
+    'tab.drive':'Fahren','tab.term':'Terminal','tab.prog':'Programme','tab.set':'Einstellungen',
+    'cam.off':'Kamera aus','cam.start':'Kamera an','cam.stop':'Kamera aus','cam.snap':'Foto','cam.none':'Keine Kamera gefunden',
+    'tele.title':'Telemetrie','tele.none':'keine Telemetrie','tele.live':'live','tele.hint':'Starte RP6 OVERDRIVE oder RP6 LightHunter auf dem Roboter, dann erscheinen hier die Live-Werte.',
+    't.mode':'Modus','t.beh':'Verhalten','t.bat':'Akku','t.speed':'Tempo L / R','t.light':'Licht L / R','t.cur':'Strom L / R','t.bump':'Bumper','t.acs':'Hindernis','t.pos':'Position','t.safety':'Sicherheit','t.none':'keins','t.left':'links','t.right':'rechts','t.both':'beide','t.peak':'Licht-Maximum',
+    'drive.title':'Fahren','drive.max':'Höchsttempo','drive.keys':'Tasten: W A S D oder Pfeiltasten, Leertaste stoppt.','drive.stop':'Stopp',
+    'rp6.start':'Programm starten','rp6.reset':'Reset','mode.title':'Modus','mode.none':'Die Modi erscheinen, sobald ein Programm Telemetrie sendet.',
+    'ev.title':'Ereignisse','term.title':'RP6 seriell','term.showTele':'Telemetriezeilen anzeigen','term.auto':'Automatisch scrollen','term.clear':'Leeren','term.ph':'Befehl an den RP6, z. B. help','term.send':'Senden','term.quick':'Schnell:',
+    'prog.choose':'Programm wählen','prog.loading':'Liste wird geladen…','prog.offline':'Liste nicht erreichbar (kein Internet?)','prog.listHint':'Die Liste kommt vom RP6 Web Loader auf GitHub. Ohne Internet einfach eine .hex-Datei wählen.',
+    'prog.upload':'Auf den RP6 laden','prog.file':'Programm','prog.size':'Größe','prog.run':'Nach dem Hochladen starten','prog.hs':'Hochgeschwindigkeit (500 kBaud)','prog.force':'Auch bei schwachem Akku hochladen','prog.go':'Hochladen','prog.info':'Bootloader-Info',
+    'prog.sending':'Sende das Abbild an den ESP…','prog.page':'Seite {p} von {n}','prog.done':'Fertig: {bytes} Bytes in {ms} ms, CRC {crc}','prog.started':'Programm gestartet.','prog.hexErr':'Fehler in der HEX-Datei: {msg}',
+    'info.ok':'{name}, Bootloader {fw} ({tag}), Akku {ub} V','wifi.title':'WLAN','wifi.scan':'Netze suchen','wifi.ssid':'Netzname (SSID)','wifi.pass':'Passwort','wifi.save':'Speichern und verbinden',
+    'wifi.hint':'Ohne bekanntes Netz öffnet der Roboter einen eigenen Access Point. Danach ist er unter http://rp6.local/ erreichbar.','wifi.saved':'Gespeichert, verbinde…',
+    'wifi.mode':'Verbindung','wifi.sta':'Netz','wifi.ap':'Eigener Access Point','wifi.ip':'Adresse','wifi.rssi':'Signal','wifi.apPass':'AP-Passwort','wifi.none':'nicht verbunden',
+    'cam.title':'Kamera','cam.size':'Auflösung','cam.quality':'JPEG-Qualität (kleiner = besser)','cam.bright':'Helligkeit','cam.vflip':'Vertikal spiegeln','cam.hmirror':'Horizontal spiegeln',
+    'sys.title':'Bridge','sys.fw':'Firmware','sys.up':'Laufzeit','sys.heap':'Freier RAM','sys.psram':'Freies PSRAM','sys.cam':'Kamera','sys.int1':'INT1','sys.clients':'Web-Clients','sys.i2c':'I²C-Bus scannen','sys.restart':'ESP neu starten','sys.i2cNone':'Kein Gerät hat geantwortet.','sys.i2cFound':'Gefunden: {list}','sys.restarting':'Starte neu…',
+    'ota.title':'ESP-Firmware aktualisieren','ota.hint':'firmware.bin aus dem Build wählen. Der ESP startet danach neu.','ota.go':'Aktualisieren','ota.done':'Update fertig, starte neu…',
+    'ws.lost':'Verbindung weg, verbinde neu…','ws.back':'Verbunden',
+    'log.reset':'Reset, warte auf den Bootloader…','log.highSpeed':'Wechsle auf 500 kBaud…','log.uploading':'Schreibe {start}–{end}','log.retry':'Seite {page}: CRC-Fehler, Versuch {retry}',
+    'err.noBanner':'Der Bootloader antwortet nicht. Ist der RP6 eingeschaltet und die Reset-Leitung angeschlossen?','err.noId':'Keine Antwort auf die ID-Abfrage.','err.boardNotSupported':'Dieses Board lässt sich hier nicht programmieren.','err.tooLarge':'Das Programm ist zu groß.',
+    'err.lowBattery':'Akku zu schwach für ein sicheres Hochladen. Laden oder „Auch bei schwachem Akku hochladen“ ankreuzen.','err.highSpeed':'Hochgeschwindigkeit fehlgeschlagen, ohne versuchen.','err.idMismatch':'ID passt nach dem Tempowechsel nicht.','err.noGo':'Der Bootloader hat das Hochladen nicht bestätigt.',
+    'err.timeout':'Zeitüberschreitung bei Seite {page}.','err.crc':'Zu viele CRC-Fehler bei Seite {page}.','err.verify':'Prüffehler bei Seite {page}.','err.range':'Adresse außerhalb des Bereichs.','err.busy':'Beschäftigt, eine Bootloader-Sitzung läuft.','err.imageSize':'Ungültige Größe des Abbilds.','err.memory':'Dem ESP fehlt Speicher.',
+    'err.cam':'Kamerafehler.','err.body':'Ungültige Anfrage.','err.otaBegin':'Update konnte nicht starten.','err.otaWrite':'Schreibfehler beim Update.','err.otaEnd':'Update unvollständig oder ungültig.','err.net':'Netzwerkfehler.'
+  },
+  es: {
+    'tab.drive':'Conducir','tab.term':'Terminal','tab.prog':'Programas','tab.set':'Ajustes',
+    'cam.off':'Cámara apagada','cam.start':'Encender cámara','cam.stop':'Apagar cámara','cam.snap':'Foto','cam.none':'No se encontró cámara',
+    'tele.title':'Telemetría','tele.none':'sin telemetría','tele.live':'en vivo','tele.hint':'Inicia RP6 OVERDRIVE o RP6 LightHunter en el robot para ver aquí los valores en vivo.',
+    't.mode':'Modo','t.beh':'Comportamiento','t.bat':'Batería','t.speed':'Velocidad I / D','t.light':'Luz I / D','t.cur':'Corriente I / D','t.bump':'Parachoques','t.acs':'Obstáculo','t.pos':'Posición','t.safety':'Seguridad','t.none':'ninguno','t.left':'izquierda','t.right':'derecha','t.both':'ambos','t.peak':'Máximo de luz',
+    'drive.title':'Conducir','drive.max':'Velocidad máxima','drive.keys':'Teclas: W A S D o flechas, espacio para parar.','drive.stop':'Parar',
+    'rp6.start':'Iniciar programa','rp6.reset':'Reiniciar','mode.title':'Modo','mode.none':'Los modos aparecen cuando un programa envía telemetría.',
+    'ev.title':'Eventos','term.title':'Serie del RP6','term.showTele':'Mostrar líneas de telemetría','term.auto':'Desplazamiento automático','term.clear':'Borrar','term.ph':'Comando para el RP6, p. ej. help','term.send':'Enviar','term.quick':'Rápido:',
+    'prog.choose':'Elegir un programa','prog.loading':'Cargando lista…','prog.offline':'Lista no disponible (¿sin internet?)','prog.listHint':'La lista viene del RP6 Web Loader en GitHub. Sin internet, elige un archivo .hex.',
+    'prog.upload':'Cargar en el RP6','prog.file':'Programa','prog.size':'Tamaño','prog.run':'Iniciar tras la carga','prog.hs':'Alta velocidad (500 kBaud)','prog.force':'Cargar aunque la batería esté baja','prog.go':'Cargar','prog.info':'Info del bootloader',
+    'prog.sending':'Enviando la imagen al ESP…','prog.page':'Página {p} de {n}','prog.done':'Listo: {bytes} bytes en {ms} ms, CRC {crc}','prog.started':'Programa iniciado.','prog.hexErr':'Error en el archivo HEX: {msg}',
+    'info.ok':'{name}, bootloader {fw} ({tag}), batería {ub} V','wifi.title':'WiFi','wifi.scan':'Buscar redes','wifi.ssid':'Nombre de red (SSID)','wifi.pass':'Contraseña','wifi.save':'Guardar y conectar',
+    'wifi.hint':'Sin una red conocida, el robot abre su propio punto de acceso. Después está en http://rp6.local/.','wifi.saved':'Guardado, conectando…',
+    'wifi.mode':'Conexión','wifi.sta':'Red','wifi.ap':'Punto de acceso propio','wifi.ip':'Dirección','wifi.rssi':'Señal','wifi.apPass':'Contraseña del AP','wifi.none':'sin conexión',
+    'cam.title':'Cámara','cam.size':'Resolución','cam.quality':'Calidad JPEG (menor = mejor)','cam.bright':'Brillo','cam.vflip':'Voltear vertical','cam.hmirror':'Espejo horizontal',
+    'sys.title':'Puente','sys.fw':'Firmware','sys.up':'Tiempo activo','sys.heap':'RAM libre','sys.psram':'PSRAM libre','sys.cam':'Cámara','sys.int1':'INT1','sys.clients':'Clientes web','sys.i2c':'Escanear bus I²C','sys.restart':'Reiniciar ESP','sys.i2cNone':'Ningún dispositivo respondió.','sys.i2cFound':'Encontrado: {list}','sys.restarting':'Reiniciando…',
+    'ota.title':'Actualizar firmware del ESP','ota.hint':'Elige firmware.bin de la compilación. El ESP se reinicia después.','ota.go':'Actualizar','ota.done':'Actualización lista, reiniciando…',
+    'ws.lost':'Conexión perdida, reconectando…','ws.back':'Conectado',
+    'log.reset':'Reinicio, esperando al bootloader…','log.highSpeed':'Cambiando a 500 kBaud…','log.uploading':'Escribiendo {start}–{end}','log.retry':'Página {page}: error CRC, intento {retry}',
+    'err.noBanner':'El bootloader no responde. ¿Está el RP6 encendido y la línea de reinicio conectada?','err.noId':'Sin respuesta a la consulta de ID.','err.boardNotSupported':'Esta placa no se puede programar aquí.','err.tooLarge':'El programa es demasiado grande.',
+    'err.lowBattery':'Batería demasiado baja para cargar con seguridad. Cárgala o marca «Cargar aunque la batería esté baja».','err.highSpeed':'Falló la alta velocidad, prueba sin ella.','err.idMismatch':'El ID no coincide tras el cambio de velocidad.','err.noGo':'El bootloader no confirmó la carga.',
+    'err.timeout':'Tiempo agotado en la página {page}.','err.crc':'Demasiados errores CRC en la página {page}.','err.verify':'Error de verificación en la página {page}.','err.range':'Dirección fuera de rango.','err.busy':'Ocupado, hay una sesión del bootloader en curso.','err.imageSize':'Tamaño de imagen no válido.','err.memory':'Al ESP le falta memoria.',
+    'err.cam':'Error de cámara.','err.body':'Solicitud no válida.','err.otaBegin':'No se pudo iniciar la actualización.','err.otaWrite':'Error de escritura en la actualización.','err.otaEnd':'Actualización incompleta o no válida.','err.net':'Error de red.'
+  },
+  fr: {
+    'tab.drive':'Conduite','tab.term':'Terminal','tab.prog':'Programmes','tab.set':'Réglages',
+    'cam.off':'Caméra éteinte','cam.start':'Allumer la caméra','cam.stop':'Éteindre la caméra','cam.snap':'Photo','cam.none':'Aucune caméra trouvée',
+    'tele.title':'Télémétrie','tele.none':'pas de télémétrie','tele.live':'en direct','tele.hint':'Lancez RP6 OVERDRIVE ou RP6 LightHunter sur le robot pour voir ici les valeurs en direct.',
+    't.mode':'Mode','t.beh':'Comportement','t.bat':'Batterie','t.speed':'Vitesse G / D','t.light':'Lumière G / D','t.cur':'Courant G / D','t.bump':'Pare-chocs','t.acs':'Obstacle','t.pos':'Position','t.safety':'Sécurité','t.none':'aucun','t.left':'gauche','t.right':'droite','t.both':'les deux','t.peak':'Maximum de lumière',
+    'drive.title':'Conduite','drive.max':'Vitesse max.','drive.keys':'Touches : W A S D ou flèches, espace pour arrêter.','drive.stop':'Arrêt',
+    'rp6.start':'Lancer le programme','rp6.reset':'Réinitialiser','mode.title':'Mode','mode.none':'Les modes apparaissent dès qu’un programme envoie de la télémétrie.',
+    'ev.title':'Événements','term.title':'Série du RP6','term.showTele':'Afficher les lignes de télémétrie','term.auto':'Défilement auto','term.clear':'Effacer','term.ph':'Commande pour le RP6, p. ex. help','term.send':'Envoyer','term.quick':'Rapide :',
+    'prog.choose':'Choisir un programme','prog.loading':'Chargement de la liste…','prog.offline':'Liste indisponible (pas d’internet ?)','prog.listHint':'La liste vient du RP6 Web Loader sur GitHub. Sans internet, choisissez un fichier .hex.',
+    'prog.upload':'Charger dans le RP6','prog.file':'Programme','prog.size':'Taille','prog.run':'Lancer après le chargement','prog.hs':'Haute vitesse (500 kBaud)','prog.force':'Charger même avec une batterie faible','prog.go':'Charger','prog.info':'Infos du bootloader',
+    'prog.sending':'Envoi de l’image à l’ESP…','prog.page':'Page {p} sur {n}','prog.done':'Terminé : {bytes} octets en {ms} ms, CRC {crc}','prog.started':'Programme lancé.','prog.hexErr':'Erreur dans le fichier HEX : {msg}',
+    'info.ok':'{name}, bootloader {fw} ({tag}), batterie {ub} V','wifi.title':'WiFi','wifi.scan':'Chercher des réseaux','wifi.ssid':'Nom du réseau (SSID)','wifi.pass':'Mot de passe','wifi.save':'Enregistrer et connecter',
+    'wifi.hint':'Sans réseau connu, le robot ouvre son propre point d’accès. Ensuite, il est joignable via http://rp6.local/.','wifi.saved':'Enregistré, connexion…',
+    'wifi.mode':'Connexion','wifi.sta':'Réseau','wifi.ap':'Point d’accès propre','wifi.ip':'Adresse','wifi.rssi':'Signal','wifi.apPass':'Mot de passe AP','wifi.none':'non connecté',
+    'cam.title':'Caméra','cam.size':'Résolution','cam.quality':'Qualité JPEG (plus petit = meilleur)','cam.bright':'Luminosité','cam.vflip':'Retourner verticalement','cam.hmirror':'Miroir horizontal',
+    'sys.title':'Passerelle','sys.fw':'Firmware','sys.up':'Durée de fonctionnement','sys.heap':'RAM libre','sys.psram':'PSRAM libre','sys.cam':'Caméra','sys.int1':'INT1','sys.clients':'Clients web','sys.i2c':'Scanner le bus I²C','sys.restart':'Redémarrer l’ESP','sys.i2cNone':'Aucun appareil n’a répondu.','sys.i2cFound':'Trouvé : {list}','sys.restarting':'Redémarrage…',
+    'ota.title':'Mise à jour du firmware ESP','ota.hint':'Choisissez firmware.bin issu de la compilation. L’ESP redémarre ensuite.','ota.go':'Mettre à jour','ota.done':'Mise à jour terminée, redémarrage…',
+    'ws.lost':'Connexion perdue, reconnexion…','ws.back':'Connecté',
+    'log.reset':'Réinitialisation, attente du bootloader…','log.highSpeed':'Passage à 500 kBaud…','log.uploading':'Écriture {start}–{end}','log.retry':'Page {page} : erreur CRC, essai {retry}',
+    'err.noBanner':'Le bootloader ne répond pas. Le RP6 est-il allumé et la ligne de reset connectée ?','err.noId':'Pas de réponse à la demande d’ID.','err.boardNotSupported':'Cette carte ne peut pas être programmée ici.','err.tooLarge':'Le programme est trop grand.',
+    'err.lowBattery':'Batterie trop faible pour un chargement sûr. Rechargez-la ou cochez « Charger même avec une batterie faible ».','err.highSpeed':'La haute vitesse a échoué, réessayez sans.','err.idMismatch':'ID différent après le changement de vitesse.','err.noGo':'Le bootloader n’a pas confirmé le chargement.',
+    'err.timeout':'Délai dépassé à la page {page}.','err.crc':'Trop d’erreurs CRC à la page {page}.','err.verify':'Erreur de vérification à la page {page}.','err.range':'Adresse hors plage.','err.busy':'Occupé, une session du bootloader est en cours.','err.imageSize':'Taille d’image invalide.','err.memory':'L’ESP manque de mémoire.',
+    'err.cam':'Erreur de caméra.','err.body':'Requête invalide.','err.otaBegin':'Impossible de démarrer la mise à jour.','err.otaWrite':'Erreur d’écriture de la mise à jour.','err.otaEnd':'Mise à jour incomplète ou invalide.','err.net':'Erreur réseau.'
+  }
+};
+I18N['en-GB'] = Object.assign({}, I18N.en, {'cam.hmirror':'Mirror horizontally','tele.hint':'Start RP6 OVERDRIVE or RP6 LightHunter on the robot to see live values here.'});
+const LANGS = [['en','English (US)'],['en-GB','English (UK)'],['de','Deutsch'],['es','Español'],['fr','Français']];
+const MODE_NAMES = {
+  en:{idle:'Idle',explore:'Explore',moth:'Moth',shy:'Shy',remote:'Remote',dance:'Dance',patrol:'Patrol',home:'Home',seek:'Seek light'},
+  de:{idle:'Ruhe',explore:'Erkunden',moth:'Motte',shy:'Scheu',remote:'Fernsteuerung',dance:'Tanzen',patrol:'Patrouille',home:'Nach Hause',seek:'Licht suchen'},
+  es:{idle:'Reposo',explore:'Explorar',moth:'Polilla',shy:'Tímido',remote:'Control remoto',dance:'Bailar',patrol:'Patrulla',home:'A casa',seek:'Buscar luz'},
+  fr:{idle:'Repos',explore:'Explorer',moth:'Papillon',shy:'Timide',remote:'Télécommande',dance:'Danse',patrol:'Patrouille',home:'Maison',seek:'Chercher la lumière'}
+};
+let lang = (() => {
+  const saved = localStorage.getItem('rp6lang');
+  if (saved && I18N[saved]) return saved;
+  const nav = (navigator.language || 'en').toLowerCase();
+  if (nav.startsWith('en-gb')) return 'en-GB';
+  const base = nav.slice(0, 2);
+  return I18N[base] ? base : 'en';
+})();
+function t(key, params = {}) {
+  const s = (I18N[lang] && I18N[lang][key]) || I18N.en[key] || key;
+  return s.replace(/\{(\w+)\}/g, (_, k) => (params[k] ?? ''));
+}
+function modeName(m) { const base = lang.slice(0, 2); return (MODE_NAMES[base] || MODE_NAMES.en)[m] || m; }
+function applyI18n() {
+  document.documentElement.lang = lang;
+  document.querySelectorAll('[data-i]').forEach(el => { el.textContent = t(el.dataset.i); });
+  document.querySelectorAll('[data-ip]').forEach(el => { el.placeholder = t(el.dataset.ip); });
+  renderModes(); renderTiles(); camButtons(); if (status) renderStatus();
+}
+
+/* ---------------------------------------------------------------- basics */
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let toastTimer;
+function toast(msg) { const el = $('toast'); el.textContent = msg; el.classList.remove('hide'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.add('hide'), 3500); }
+async function api(path, opts = {}) {
+  const r = await fetch(path, opts);
+  let j = {};
+  try { j = await r.json(); } catch (e) { /* empty body */ }
+  if (!r.ok || j.ok === false) throw new Error(j.err || 'err.net');
+  return j;
+}
+
+/* theme */
+const root = document.documentElement;
+function setTheme(dark) { root.classList.toggle('dark', dark); localStorage.setItem('rp6theme', dark ? 'dark' : 'light'); }
+setTheme((localStorage.getItem('rp6theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) === 'dark');
+$('theme').onclick = () => setTheme(!root.classList.contains('dark'));
+
+/* language */
+$('lang').innerHTML = LANGS.map(([c, n]) => `<option value="${c}">${n}</option>`).join('');
+$('lang').value = lang;
+$('lang').onchange = (e) => { lang = e.target.value; localStorage.setItem('rp6lang', lang); applyI18n(); };
+
+/* tabs */
+$('tabs').onclick = (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('act', x === b));
+  ['drive','term','prog','set'].forEach(n => $('tab-' + n).classList.toggle('hide', n !== b.dataset.tab));
+  if (b.dataset.tab === 'set') loadStatus();
+  if (b.dataset.tab === 'prog' && !manifestLoaded) loadManifest();
+  if (b.dataset.tab === 'term') scrollTerm();
+};
+
+/* ------------------------------------------------------------- websocket */
+let ws, wsUp = false, busy = false;
+function connect() {
+  ws = new WebSocket(`ws://${location.host}/ws`);
+  ws.binaryType = 'arraybuffer';
+  ws.onopen = () => { if (wsUp === null) toast(t('ws.back')); wsUp = true; connDot(); };
+  ws.onclose = () => { if (wsUp) toast(t('ws.lost')); wsUp = null; connDot(); setTimeout(connect, 1500); };
+  ws.onmessage = (m) => {
+    if (typeof m.data === 'string') { try { onEvent(JSON.parse(m.data)); } catch (e) { /* ignore */ } }
+    else onSerial(new Uint8Array(m.data));
+  };
+}
+function connDot() { $('conn').className = 'dot' + (busy ? ' busy' : wsUp ? ' on' : ''); }
+function sendRp6(text) { if (ws && ws.readyState === 1) ws.send('t' + text); }
+
+/* --------------------------------------------------------- serial stream */
+const decoder = new TextDecoder('latin1');
+let lineBuf = '';
+const term = $('term');
+const TERM_MAX = 60000;
+function onSerial(bytes) {
+  lineBuf += decoder.decode(bytes);
+  let i;
+  let out = '';
+  while ((i = lineBuf.indexOf('\n')) >= 0) {
+    const line = lineBuf.slice(0, i).replace(/\r$/, '');
+    lineBuf = lineBuf.slice(i + 1);
+    if (line.startsWith('@{')) {
+      try { onTelemetry(JSON.parse(line.slice(1))); } catch (e) { /* partial line */ }
+      if (!$('showTele').checked) continue;
+    } else if (line.startsWith('!')) {
+      addEvent(line.slice(1));
+      out += `<span class="ev">${esc(line)}</span>\n`;
+      continue;
+    }
+    out += esc(line) + '\n';
+  }
+  if (lineBuf.length > 400 && !lineBuf.startsWith('@')) { out += esc(lineBuf); lineBuf = ''; }
+  if (out) termAppend(out);
+}
+function termAppend(html) {
+  term.insertAdjacentHTML('beforeend', html);
+  if (term.innerHTML.length > TERM_MAX) term.innerHTML = term.innerHTML.slice(-TERM_MAX / 2).replace(/^[^\n]*\n/, '');
+  scrollTerm();
+}
+function scrollTerm() { if ($('autoScroll').checked) term.scrollTop = term.scrollHeight; }
+$('clearTerm').onclick = () => { term.innerHTML = ''; };
+$('sendForm').onsubmit = (e) => {
+  e.preventDefault();
+  const v = $('sendLine').value;
+  if (!v) return;
+  sendRp6(v + '\n');
+  termAppend(`<span class="me">&gt; ${esc(v)}</span>\n`);
+  $('sendLine').value = '';
+};
+document.querySelectorAll('.q').forEach(b => b.onclick = () => { sendRp6(b.dataset.q + '\n'); termAppend(`<span class="me">&gt; ${esc(b.dataset.q)}</span>\n`); });
+
+/* ------------------------------------------------------------- telemetry */
+let tele = null, teleAt = 0, modes = [];
+const track = [];
+function onTelemetry(d) {
+  tele = d; teleAt = Date.now();
+  if (typeof d.ml === 'string') modes = d.ml.split(',').filter(Boolean);
+  else if (!modes.length) modes = ['idle','explore','moth','shy','remote','dance','patrol','home'];
+  const last = track[track.length - 1];
+  if (!last || Math.hypot(last.x - d.x, last.y - d.y) >= 5) { track.push({x: d.x, y: d.y}); if (track.length > 2000) track.shift(); }
+  renderTiles(); renderModes(); drawMap();
+}
+function yesNo(l, r) { return l && r ? t('t.both') : l ? t('t.left') : r ? t('t.right') : t('t.none'); }
+function renderTiles() {
+  const live = tele && Date.now() - teleAt < 3000;
+  $('teleState').textContent = t(live ? 'tele.live' : 'tele.none');
+  $('teleState').className = 'badge' + (live ? ' ok' : '');
+  $('teleHint').classList.toggle('hide', !!tele);
+  if (!tele) { $('tiles').innerHTML = ''; return; }
+  const d = tele, v = (d.ub || 0) / 1000;
+  const items = [
+    [t('t.mode'), modeName(d.m)], [t('t.beh'), d.b], [t('t.bat'), v.toFixed(2) + ' V', Math.min(100, Math.max(0, (v - 5.6) / (8.4 - 5.6) * 100))],
+    [t('t.speed'), `${d.vl} / ${d.vr}`], [t('t.light'), `${d.ll} / ${d.lr}`], [t('t.cur'), `${d.il} / ${d.ir}`],
+    [t('t.bump'), yesNo(d.bl, d.br)], [t('t.acs'), yesNo(d.ol, d.or)], [t('t.pos'), `${d.x}, ${d.y} mm · ${d.h}°`]
+  ];
+  if (d.pk !== undefined) items.push([t('t.peak'), d.pk]);
+  if (d.sf) items.push([t('t.safety'), d.sf]);
+  $('tiles').innerHTML = items.map(([k, val, pct]) => `<div class="tile"><span>${esc(k)}</span><b>${esc(val)}</b>${pct !== undefined ? `<div class="meter"><i style="width:${pct}%"></i></div>` : ''}</div>`).join('');
+  const hb = $('hdrBat');
+  hb.classList.toggle('hide', !live);
+  hb.textContent = v.toFixed(2) + ' V';
+  hb.className = 'badge ' + (v < 6.0 ? 'err' : v < 6.6 ? 'warn' : 'ok') + (live ? '' : ' hide');
+}
+setInterval(renderTiles, 1000);
+function renderModes() {
+  const box = $('modes');
+  if (!modes.length) { box.innerHTML = `<span class="muted small">${esc(t('mode.none'))}</span>`; return; }
+  box.innerHTML = modes.map(m => `<button class="btn sm${tele && tele.m === m ? ' sel' : ''}" data-m="${esc(m)}">${esc(modeName(m))}</button>`).join('');
+}
+$('modes').onclick = (e) => { const b = e.target.closest('button'); if (b) sendRp6(`mode ${b.dataset.m}\n`); };
+function drawMap() {
+  const c = $('map'), ctx = c.getContext('2d');
+  const w = c.width = c.clientWidth * devicePixelRatio, h = c.height = 220 * devicePixelRatio;
+  ctx.clearRect(0, 0, w, h);
+  if (!track.length) return;
+  let minX = 0, maxX = 0, minY = 0, maxY = 0;
+  for (const p of track) { minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y); }
+  const span = Math.max(400, maxX - minX, maxY - minY) * 1.15;
+  const s = Math.min(w, h) / span, cx = w / 2 - (minX + maxX) / 2 * s, cy = h / 2 + (minY + maxY) / 2 * s;
+  ctx.strokeStyle = getComputedStyle(root).getPropertyValue('--blue'); ctx.lineWidth = 2 * devicePixelRatio;
+  ctx.beginPath(); track.forEach((p, i) => { const x = cx + p.x * s, y = cy - p.y * s; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); ctx.stroke();
+  const p = track[track.length - 1], a = (tele ? tele.h : 0) * Math.PI / 180, x = cx + p.x * s, y = cy - p.y * s, r = 10 * devicePixelRatio;
+  ctx.fillStyle = getComputedStyle(root).getPropertyValue('--red');
+  ctx.beginPath(); ctx.moveTo(x + Math.cos(a) * r * 1.4, y - Math.sin(a) * r * 1.4);
+  ctx.lineTo(x + Math.cos(a + 2.5) * r, y - Math.sin(a + 2.5) * r); ctx.lineTo(x + Math.cos(a - 2.5) * r, y - Math.sin(a - 2.5) * r); ctx.fill();
+}
+const events = [];
+function addEvent(text) {
+  events.unshift(`${new Date().toLocaleTimeString()} · ${text}`);
+  events.length = Math.min(events.length, 50);
+  $('events').innerHTML = events.map(e => `<div>${esc(e)}</div>`).join('');
+}
+
+/* -------------------------------------------------------------- joystick */
+const pad = $('pad'), knob = $('knob');
+let joy = {x: 0, y: 0, active: false}, keys = new Set(), lastSent = '', driveTimer = null;
+function maxSpeed() { return +$('maxSpeed').value; }
+$('maxSpeed').oninput = () => { $('maxV').textContent = maxSpeed(); localStorage.setItem('rp6max', maxSpeed()); };
+$('maxSpeed').value = localStorage.getItem('rp6max') || 80; $('maxV').textContent = maxSpeed();
+function joyFromPointer(e) {
+  const r = pad.getBoundingClientRect();
+  let x = (e.clientX - r.left - r.width / 2) / (r.width / 2), y = -(e.clientY - r.top - r.height / 2) / (r.height / 2);
+  const m = Math.hypot(x, y); if (m > 1) { x /= m; y /= m; }
+  joy.x = x; joy.y = y; knobPos();
+}
+function knobPos() { knob.style.transform = `translate(${joy.x * 115}%, ${-joy.y * 115}%)`; }
+pad.addEventListener('pointerdown', (e) => { pad.setPointerCapture(e.pointerId); joy.active = true; pad.classList.add('active'); joyFromPointer(e); startDrive(); });
+pad.addEventListener('pointermove', (e) => { if (joy.active) joyFromPointer(e); });
+const release = () => { joy.active = false; joy.x = joy.y = 0; pad.classList.remove('active'); knobPos(); };
+pad.addEventListener('pointerup', release); pad.addEventListener('pointercancel', release);
+function wheelSpeeds() {
+  let x = joy.x, y = joy.y;
+  if (!joy.active && keys.size) {
+    y = (keys.has('up') ? 1 : 0) - (keys.has('down') ? 1 : 0);
+    x = (keys.has('right') ? 1 : 0) - (keys.has('left') ? 1 : 0);
+    if (y && x) x *= 0.5;
+  }
+  const max = maxSpeed();
+  /* Arcade mix: forward plus turn, scaled so no wheel exceeds the limit. */
+  let l = y + x, r = y - x;
+  const k = Math.max(1, Math.abs(l), Math.abs(r));
+  l = Math.round(l / k * max); r = Math.round(r / k * max);
+  if (Math.abs(l) < 8) l = 0; if (Math.abs(r) < 8) r = 0;
+  return [l, r];
+}
+function startDrive() {
+  if (driveTimer) return;
+  driveTimer = setInterval(() => {
+    const [l, r] = wheelSpeeds();
+    const cmd = `drive ${l} ${r}`;
+    if (l === 0 && r === 0 && !joy.active && !keys.size) {
+      if (lastSent !== cmd) sendRp6(cmd + '\n');
+      clearInterval(driveTimer); driveTimer = null; lastSent = ''; return;
+    }
+    sendRp6(cmd + '\n'); lastSent = cmd;   // repeated: the RP6 stops on its own without it
+  }, 100);
+}
+const KEYMAP = {ArrowUp:'up',KeyW:'up',ArrowDown:'down',KeyS:'down',ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right'};
+addEventListener('keydown', (e) => {
+  if ($('tab-drive').classList.contains('hide') || e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+  if (e.code === 'Space') { e.preventDefault(); keys.clear(); stopAll(); return; }
+  const k = KEYMAP[e.code]; if (!k) return;
+  e.preventDefault(); keys.add(k); startDrive();
+});
+addEventListener('keyup', (e) => { const k = KEYMAP[e.code]; if (k) keys.delete(k); });
+function stopAll() { release(); sendRp6('drive 0 0\n'); sendRp6('stop\n'); }
+$('stopBtn').onclick = stopAll;
+$('startBtn').onclick = () => api('/api/rp6/start', {method: 'POST'}).catch(e => toast(t(e.message)));
+$('resetBtn').onclick = () => api('/api/rp6/reset', {method: 'POST'}).catch(e => toast(t(e.message)));
+
+/* ---------------------------------------------------------------- camera */
+let camOn = false, camAvailable = true;
+function camButtons() {
+  $('camToggle').textContent = t(camOn ? 'cam.stop' : 'cam.start');
+  $('camHint').textContent = t(camAvailable ? 'cam.off' : 'cam.none');
+  $('camHint').classList.toggle('hide', camOn);
+  $('camToggle').disabled = $('camSnap').disabled = !camAvailable;
+}
+function setCam(on) {
+  camOn = on && camAvailable;
+  $('camImg').src = camOn ? `http://${location.hostname}:81/stream?t=${Date.now()}` : '';
+  if (!camOn) $('camImg').removeAttribute('src');
+  camButtons();
+  localStorage.setItem('rp6cam', camOn ? '1' : '0');
+}
+$('camToggle').onclick = () => setCam(!camOn);
+$('camSnap').onclick = () => window.open('/capture?t=' + Date.now(), '_blank');
+$('camImg').onerror = () => { if (camOn) setTimeout(() => camOn && setCam(true), 2000); };
+
+/* -------------------------------------------------------------- programs */
+let manifestLoaded = false, image = null;
+const GH = 'https://sickdaflip.github.io/rp6/firmware/';
+async function loadManifest() {
+  manifestLoaded = true;
+  const box = $('progList');
+  try {
+    const m = await (await fetch(GH + 'manifest.json', {cache: 'no-store'})).json();
+    const groups = {};
+    m.programs.forEach(p => (groups[p.group] = groups[p.group] || []).push(p));
+    box.innerHTML = Object.entries(groups).filter(([g]) => g !== 'Bootloader').map(([g, list]) =>
+      `<div class="grp">${esc(g)}</div>` + list.map(p => `<button data-f="${esc(p.file)}" data-n="${esc(p.title)}"><span>${esc(p.title)}</span><span class="muted small">${(p.bytes / 1024).toFixed(1)} KB</span></button>`).join('')).join('');
+  } catch (e) {
+    manifestLoaded = false;
+    box.innerHTML = `<div class="grp">${esc(t('prog.offline'))}</div>`;
+  }
+}
+$('progList').onclick = async (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  document.querySelectorAll('#progList button').forEach(x => x.classList.toggle('sel', x === b));
+  try { setImage(b.dataset.n, await (await fetch(GH + b.dataset.f, {cache: 'no-store'})).text()); }
+  catch (err) { toast(t('err.net')); }
+};
+$('hexFile').onchange = async (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  document.querySelectorAll('#progList button').forEach(x => x.classList.remove('sel'));
+  setImage(f.name, await f.text());
+};
+function setImage(name, text) {
+  try { image = parseIntelHex(text); image.name = name; }
+  catch (err) { image = null; toast(t('prog.hexErr', {msg: err.message})); }
+  $('pName').textContent = image ? image.name : '–';
+  $('pSize').textContent = image ? `${image.size} B (0x${image.start.toString(16)}–0x${image.end.toString(16)})` : '–';
+  $('uploadBtn').disabled = !image || busy;
+}
+/* Same parser as the RP6 Web Loader: page aligned image, gaps filled with 0xFF. */
+function parseIntelHex(text, pageSize = 256) {
+  const bytes = new Map(); let base = 0, minA = Infinity, maxA = 0;
+  for (const [n, raw] of text.split(/\r?\n/).entries()) {
+    const line = raw.trim(); if (!line) continue;
+    if (line[0] !== ':' || (line.length - 1) % 2) throw new Error(`line ${n + 1}`);
+    const b = new Uint8Array((line.length - 1) / 2);
+    for (let i = 0; i < b.length; i++) b[i] = parseInt(line.substr(1 + i * 2, 2), 16);
+    if (b.length !== b[0] + 5 || b.reduce((a, x) => (a + x) & 255, 0)) throw new Error(`line ${n + 1}`);
+    const off = (b[1] << 8) | b[2], type = b[3], data = b.subarray(4, 4 + b[0]);
+    if (type === 0) { const a = base + off; data.forEach((v, i) => bytes.set(a + i, v)); if (data.length) { minA = Math.min(minA, a); maxA = Math.max(maxA, a + data.length); } }
+    else if (type === 1) break;
+    else if (type === 2) base = ((data[0] << 8) | data[1]) << 4;
+    else if (type === 4) base = ((data[0] << 8) | data[1]) << 16;
+  }
+  if (!bytes.size) throw new Error('no data');
+  const start = Math.floor(minA / pageSize) * pageSize, end = Math.ceil(maxA / pageSize) * pageSize;
+  const data = new Uint8Array(end - start).fill(0xff);
+  for (const [a, v] of bytes) data[a - start] = v;
+  return {start, end, size: maxA - minA, data};
+}
+function upLog(text, cls = '') { $('upLog').insertAdjacentHTML('afterbegin', `<div class="${cls}">${esc(new Date().toLocaleTimeString())} · ${esc(text)}</div>`); }
+$('uploadBtn').onclick = async () => {
+  if (!image) return;
+  $('upBar').style.width = '0'; $('upText').textContent = t('prog.sending');
+  const q = `start=${image.start}&run=${$('optRun').checked ? 1 : 0}&hs=${$('optHs').checked ? 1 : 0}&force=${$('optForce').checked ? 1 : 0}`;
+  try {
+    setBusy(true);
+    await api('/api/rp6/upload?' + q, {method: 'POST', headers: {'Content-Type': 'application/octet-stream'}, body: image.data});
+  } catch (e) { setBusy(false); upLog(t(e.message), 'err'); $('upText').textContent = t(e.message); }
+};
+$('infoBtn').onclick = () => api('/api/rp6/info', {method: 'POST'}).then(() => setBusy(true)).catch(e => toast(t(e.message)));
+function setBusy(b) { busy = b; $('uploadBtn').disabled = !image || b; $('infoBtn').disabled = b; connDot(); }
+
+/* ---------------------------------------------------------- ESP events */
+function hex4(v) { return '0x' + Number(v).toString(16).toUpperCase().padStart(4, '0'); }
+function onEvent(e) {
+  switch (e.ev) {
+    case 'hello': setBusy(!!e.busy); break;
+    case 'log': upLog(t(e.k, {...e, start: hex4(e.start || 0), end: hex4(e.end || 0)})); if (e.k.startsWith('err.')) toast(t(e.k)); break;
+    case 'up':
+      $('upBar').style.width = (e.p / e.n * 100) + '%';
+      $('upText').textContent = t('prog.page', e); break;
+    case 'upDone':
+      setBusy(false);
+      if (e.ok) {
+        const msg = t('prog.done', e); $('upText').textContent = msg; upLog(msg); toast(msg);
+        if (e.started) { upLog(t('prog.started')); track.length = 0; }
+      } else {
+        const msg = t(e.err, {page: e.page}); $('upText').textContent = msg; upLog(msg, 'err'); toast(msg);
+      }
+      break;
+    case 'info':
+      setBusy(false);
+      { const msg = e.ok ? t('info.ok', {...e, ub: e.ub > 0 ? e.ub.toFixed(2) : '–'}) : t(e.err); upLog(msg); toast(msg); }
+      break;
+    case 'started': addEvent(t('prog.started')); track.length = 0; break;
+    case 'int1': if (status) { status.rp6.int1 = e.v; renderStatus(); } break;
+  }
+}
+
+/* -------------------------------------------------------------- settings */
+let status = null;
+async function loadStatus() {
+  try {
+    status = await api('/api/status');
+    camAvailable = status.cam.ok; if (!camAvailable && camOn) setCam(false);
+    camButtons(); renderStatus();
+  } catch (e) { /* offline */ }
+}
+function fmtUp(s) { const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return `${h} h ${m} min`; }
+function renderStatus() {
+  const s = status, w = s.wifi, kb = (b) => (b / 1024).toFixed(0) + ' KB';
+  const rows = [[t('wifi.mode'), w.sta ? `${t('wifi.sta')} „${w.ssid}“` : t('wifi.none')]];
+  if (w.sta) rows.push([t('wifi.rssi'), w.rssi + ' dBm']);
+  rows.push([t('wifi.ip'), w.ip]);
+  if (w.ap) rows.push([t('wifi.ap'), w.apSsid], [t('wifi.apPass'), 'rp6robot']);
+  $('wifiInfo').innerHTML = rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('');
+  $('sysInfo').innerHTML = [[t('sys.fw'), s.fw], [t('sys.up'), fmtUp(s.uptime)], [t('sys.heap'), kb(s.heap)], [t('sys.psram'), kb(s.psram)],
+    [t('sys.cam'), s.cam.ok ? s.cam.sensor : '–'], [t('sys.int1'), s.rp6.int1 ? 'high' : 'low'], [t('sys.clients'), s.clients]]
+    .map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('');
+  if (s.cam.ok) {
+    $('cSize').value = s.cam.framesize; $('cQ').value = s.cam.quality; $('cQv').textContent = s.cam.quality;
+    $('cB').value = s.cam.brightness; $('cBv').textContent = s.cam.brightness;
+    $('cV').checked = !!s.cam.vflip; $('cH').checked = !!s.cam.hmirror;
+  }
+}
+function camSet(key, value) { api(`/api/cam?key=${key}&value=${value}`, {method: 'POST'}).then(j => { status = j; renderStatus(); }).catch(e => toast(t(e.message))); }
+$('cSize').onchange = (e) => camSet('framesize', e.target.value);
+$('cQ').onchange = (e) => camSet('quality', e.target.value);
+$('cQ').oninput = (e) => { $('cQv').textContent = e.target.value; };
+$('cB').onchange = (e) => camSet('brightness', e.target.value);
+$('cB').oninput = (e) => { $('cBv').textContent = e.target.value; };
+$('cV').onchange = (e) => camSet('vflip', e.target.checked ? 1 : 0);
+$('cH').onchange = (e) => camSet('hmirror', e.target.checked ? 1 : 0);
+$('scanBtn').onclick = async () => {
+  $('scanBtn').disabled = true;
+  try {
+    const list = (await (await fetch('/api/wifi/scan')).json()).sort((a, b) => b.rssi - a.rssi);
+    const box = $('scanList'); box.classList.remove('hide');
+    box.innerHTML = list.map(n => `<button data-s="${esc(n.ssid)}"><span>${esc(n.ssid || '(hidden)')}</span><span class="muted small">${n.rssi} dBm${n.open ? '' : ' 🔒'}</span></button>`).join('');
+  } catch (e) { toast(t('err.net')); }
+  $('scanBtn').disabled = false;
+};
+$('scanList').onclick = (e) => { const b = e.target.closest('button'); if (b) { $('wSsid').value = b.dataset.s; $('wPass').focus(); } };
+$('wifiForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const body = new URLSearchParams({ssid: $('wSsid').value, pass: $('wPass').value});
+  try { await api('/api/wifi', {method: 'POST', body}); toast(t('wifi.saved')); } catch (err) { toast(t(err.message)); }
+};
+$('i2cBtn').onclick = async () => {
+  try { const j = await api('/api/i2c'); $('i2cOut').textContent = j.found.length ? t('sys.i2cFound', {list: j.found.map(a => '0x' + a.toString(16).padStart(2, '0')).join(', ')}) : t('sys.i2cNone'); }
+  catch (e) { toast(t(e.message)); }
+};
+$('restartBtn').onclick = () => api('/api/restart', {method: 'POST'}).then(() => toast(t('sys.restarting'))).catch(() => {});
+$('otaFile').onchange = (e) => { $('otaBtn').disabled = !e.target.files.length; };
+$('otaBtn').onclick = () => {
+  const f = $('otaFile').files[0]; if (!f) return;
+  const x = new XMLHttpRequest();
+  x.open('POST', '/api/ota');
+  x.upload.onprogress = (e) => { if (e.lengthComputable) $('otaBar').style.width = (e.loaded / e.total * 100) + '%'; };
+  x.onload = () => { let j = {}; try { j = JSON.parse(x.responseText); } catch (e) { /* empty */ } toast(j.ok ? t('ota.done') : t(j.err || 'err.net')); };
+  x.onerror = () => toast(t('err.net'));
+  $('otaBtn').disabled = true;
+  x.send(f);
+};
+
+/* ----------------------------------------------------------------- start */
+applyI18n();
+connect();
+loadStatus().then(() => { if (localStorage.getItem('rp6cam') === '1') setCam(true); });
+setInterval(() => { if (!$('tab-set').classList.contains('hide')) loadStatus(); }, 5000);
+addEventListener('resize', drawMap);
+</script>
+</body>
+</html>

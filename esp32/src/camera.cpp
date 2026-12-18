@@ -1,0 +1,126 @@
+/*
+ * RP6 WiFi bridge - camera
+ * Copyright (c) 2026 Philipp Breitsprecher
+ * SPDX-License-Identifier: MIT
+ */
+#include "camera.h"
+#include "config.h"
+#include <Preferences.h>
+#include <esp_camera.h>
+
+namespace cam {
+
+static bool ready;
+static Settings cfg = {FRAMESIZE_VGA, 12, false, false, 0};
+static Preferences prefs;
+
+static void apply()
+{
+	sensor_t *s = esp_camera_sensor_get();
+	if (!s) return;
+	s->set_framesize(s, (framesize_t)cfg.frameSize);
+	s->set_quality(s, cfg.quality);
+	s->set_vflip(s, cfg.vflip);
+	s->set_hmirror(s, cfg.hmirror);
+	s->set_brightness(s, cfg.brightness);
+}
+
+bool begin()
+{
+	prefs.begin("cam", false);
+	cfg.frameSize = prefs.getUChar("fs", FRAMESIZE_VGA);
+	cfg.quality = prefs.getUChar("q", 12);
+	cfg.vflip = prefs.getBool("vf", false);
+	cfg.hmirror = prefs.getBool("hm", false);
+	cfg.brightness = prefs.getChar("br", 0);
+
+	camera_config_t c = {};
+	c.ledc_channel = LEDC_CHANNEL_0;
+	c.ledc_timer = LEDC_TIMER_0;
+	c.pin_d0 = CAM_PIN_D0;
+	c.pin_d1 = CAM_PIN_D1;
+	c.pin_d2 = CAM_PIN_D2;
+	c.pin_d3 = CAM_PIN_D3;
+	c.pin_d4 = CAM_PIN_D4;
+	c.pin_d5 = CAM_PIN_D5;
+	c.pin_d6 = CAM_PIN_D6;
+	c.pin_d7 = CAM_PIN_D7;
+	c.pin_xclk = CAM_PIN_XCLK;
+	c.pin_pclk = CAM_PIN_PCLK;
+	c.pin_vsync = CAM_PIN_VSYNC;
+	c.pin_href = CAM_PIN_HREF;
+	c.pin_sccb_sda = CAM_PIN_SIOD;
+	c.pin_sccb_scl = CAM_PIN_SIOC;
+	c.pin_pwdn = CAM_PIN_PWDN;
+	c.pin_reset = CAM_PIN_RESET;
+	c.xclk_freq_hz = 20000000;
+	c.pixel_format = PIXFORMAT_JPEG;
+	c.frame_size = FRAMESIZE_UXGA;   // allocate for the largest size, switch afterwards
+	c.jpeg_quality = 12;
+	c.fb_count = 2;
+	c.fb_location = CAMERA_FB_IN_PSRAM;
+	c.grab_mode = CAMERA_GRAB_LATEST;
+	if (!psramFound()) {
+		c.frame_size = FRAMESIZE_SVGA;
+		c.fb_count = 1;
+		c.fb_location = CAMERA_FB_IN_DRAM;
+	}
+	esp_err_t err = esp_camera_init(&c);
+	if (err != ESP_OK) {
+		log_e("camera init failed: 0x%x", err);
+		ready = false;
+		return false;
+	}
+	ready = true;
+	apply();
+	return true;
+}
+
+bool ok()
+{
+	return ready;
+}
+
+const char *sensorName()
+{
+	if (!ready) return "none";
+	sensor_t *s = esp_camera_sensor_get();
+	switch (s->id.PID) {
+	case OV2640_PID: return "OV2640";
+	case OV3660_PID: return "OV3660";
+	case OV5640_PID: return "OV5640";
+	default: return "unknown";
+	}
+}
+
+Settings get()
+{
+	return cfg;
+}
+
+bool set(const char *key, int value)
+{
+	if (!strcmp(key, "framesize")) {
+		if (value < 0 || value > FRAMESIZE_UXGA) return false;
+		cfg.frameSize = value;
+		prefs.putUChar("fs", value);
+	} else if (!strcmp(key, "quality")) {
+		cfg.quality = constrain(value, 4, 63);
+		prefs.putUChar("q", cfg.quality);
+	} else if (!strcmp(key, "vflip")) {
+		cfg.vflip = value != 0;
+		prefs.putBool("vf", cfg.vflip);
+	} else if (!strcmp(key, "hmirror")) {
+		cfg.hmirror = value != 0;
+		prefs.putBool("hm", cfg.hmirror);
+	} else if (!strcmp(key, "brightness")) {
+		cfg.brightness = constrain(value, -2, 2);
+		prefs.putChar("br", cfg.brightness);
+	} else {
+		return false;
+	}
+	apply();
+	return true;
+}
+
+}  // namespace cam

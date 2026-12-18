@@ -388,6 +388,7 @@ static void acsChanged(void)
 
 static uint16_t lightL, lightR;
 static uint8_t remoteKey = 0xff;
+static int16_t joyLeft, joyRight;     // signed wheel speeds from "drive"
 static uint8_t remoteFresh;
 
 static void driveCurve(int16_t left, int16_t right)
@@ -460,6 +461,17 @@ static void modeRemote(void)
 	case 3:  driveCurve(cruiseSpeed, cruiseSpeed / 3); break;
 	case 7:  driveCurve(cruiseSpeed / 3, cruiseSpeed); cmdMode.dir = BWD; break;
 	case 9:  driveCurve(cruiseSpeed, cruiseSpeed / 3); cmdMode.dir = BWD; break;
+	case 0xfe: // joystick from the shell ("drive <left> <right>")
+		if (joyLeft >= 0 && joyRight >= 0) {
+			driveCurve(joyLeft, joyRight);
+		} else if (joyLeft <= 0 && joyRight <= 0) {
+			driveCurve(-joyLeft, -joyRight);
+			cmdMode.dir = BWD;
+		} else {
+			uint8_t spin = (uint8_t)((abs(joyLeft) + abs(joyRight)) / 2);
+			driveSpin(joyLeft < 0 ? LEFT : RIGHT, spin);
+		}
+		break;
 	default: driveCurve(0, 0); break;
 	}
 }
@@ -787,6 +799,7 @@ static void shellHelp(void)
 	TXP("RP6 OVERDRIVE commands:\n"
 	    "  mode <idle|explore|moth|shy|remote|dance|patrol|home>\n"
 	    "  stop | go <mm> | turn <deg, + = left> | speed <20..160>\n"
+	    "  drive <left> <right>  (-160..160, repeat within 300 ms)\n"
 	    "  acs <off|low|med|high> | tele <ms|off> | zero | leds <0..63|auto>\n"
 	    "  status | help\n"
 	    "Remote: 1 explore 2 moth 3 shy 4 dance 5 patrol 6 home 0 idle,\n"
@@ -847,6 +860,19 @@ static void shellExecute(void)
 		}
 		cmdShell.moveValue = (uint16_t)abs(v);
 		cmdShell.state = cmdShell.moveValue ? 1 : IDLE;
+	} else if (strcmp_P(cmd, PSTR("drive")) == 0 && arg) {
+		char *arg2 = strtok(NULL, " ");
+		int16_t l = atoi(arg), r = arg2 ? atoi(arg2) : l;
+		if (l > 160) l = 160;
+		if (l < -160) l = -160;
+		if (r > 160) r = 160;
+		if (r < -160) r = -160;
+		joyLeft = l;
+		joyRight = r;
+		if (mode != MODE_REMOTE) setMode(MODE_REMOTE);
+		remoteKey = 0xfe;
+		remoteFresh = 1;
+		setStopwatch3(0);
 	} else if (strcmp_P(cmd, PSTR("speed")) == 0 && arg) {
 		int16_t v = atoi(arg);
 		if (v < 20) v = 20;

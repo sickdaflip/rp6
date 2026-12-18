@@ -175,6 +175,7 @@ const en = {
   'err.range': 'Address out of range.',
   'err.port': 'Serial port error: {msg}',
   'footer.license': 'Web loader: MIT License. RP6 examples: GPL-2.0, AREXX Engineering.',
+  'nav.esp32': 'ESP32 WiFi bridge',
   'lang.label': 'Language',
 };
 
@@ -353,6 +354,7 @@ const de = {
   'err.range': 'Adresse außerhalb des gültigen Bereichs.',
   'err.port': 'Fehler an der seriellen Schnittstelle: {msg}',
   'footer.license': 'Web Loader: MIT-Lizenz. RP6-Beispiele: GPL-2.0, AREXX Engineering.',
+  'nav.esp32': 'ESP32-WLAN-Bridge',
   'lang.label': 'Sprache',
 };
 
@@ -527,6 +529,7 @@ const es = {
   'err.range': 'Dirección fuera de rango.',
   'err.port': 'Error del puerto serie: {msg}',
   'footer.license': 'Web loader: licencia MIT. Ejemplos RP6: GPL-2.0, AREXX Engineering.',
+  'nav.esp32': 'Puente WiFi ESP32',
   'lang.label': 'Idioma',
 };
 
@@ -701,6 +704,7 @@ const fr = {
   'err.range': 'Adresse hors plage.',
   'err.port': 'Erreur du port série : {msg}',
   'footer.license': 'Web loader : licence MIT. Exemples RP6 : GPL-2.0, AREXX Engineering.',
+  'nav.esp32': 'Passerelle WiFi ESP32',
   'lang.label': 'Langue',
 };
 

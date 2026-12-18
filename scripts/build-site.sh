@@ -71,3 +71,32 @@ with open(os.path.join(fw_dir, 'manifest.json'), 'w') as fh:
     json.dump(manifest, fh, indent=2)
 print(f"{len(programs)} programs written to manifest")
 PY
+
+# ESP32-S3 WiFi bridge (needs PlatformIO; skipped when it is not installed)
+if command -v pio >/dev/null 2>&1; then
+  echo "Building ESP32 WiFi bridge"
+  ESP="$ROOT/esp32"
+  BUILD="$ESP/.pio/build/freenove_s3_cam"
+  pio run -d "$ESP"
+  mkdir -p "$OUT/esp32"
+  PKG="$(pio system info --json-output 2>/dev/null | python3 -c 'import json,sys; print(json.load(sys.stdin)["core_dir"]["value"])' 2>/dev/null || echo "$HOME/.platformio")/packages"
+  python3 "$PKG/tool-esptoolpy/esptool.py" --chip esp32s3 merge_bin -o "$OUT/esp32/rp6-wifi-bridge.bin" \
+    --flash_mode keep --flash_size 8MB \
+    0x0 "$BUILD/bootloader.bin" 0x8000 "$BUILD/partitions.bin" \
+    0xe000 "$PKG/framework-arduinoespressif32/tools/partitions/boot_app0.bin" \
+    0x10000 "$BUILD/firmware.bin"
+  cp "$BUILD/firmware.bin" "$OUT/esp32/firmware.bin"
+  VERSION="$(sed -n 's/^#define FW_VERSION *"\(.*\)"/\1/p' "$ESP/src/config.h")"
+  cat > "$OUT/esp32/manifest.json" <<JSON
+{
+  "name": "RP6 WiFi Bridge",
+  "version": "$VERSION",
+  "new_install_prompt_erase": true,
+  "builds": [
+    { "chipFamily": "ESP32-S3", "parts": [ { "path": "rp6-wifi-bridge.bin", "offset": 0 } ] }
+  ]
+}
+JSON
+else
+  echo "PlatformIO not found, skipping the ESP32 bridge"
+fi
