@@ -33,6 +33,25 @@ odometry), battery, stall and over-current guards, a command shell (`help`)
 and JSON telemetry lines starting with `@`. The web loader turns that
 telemetry into a live dashboard with a map of the driven track.
 
+### RP6 LightHunter
+
+`RP6Base_LIGHTHUNTER` uses only the standard Robot Base hardware and needs no
+cable: press a bumper briefly and the robot searches for the brightest spot in
+the room. It turns on the spot in 12 steps of 30 degrees and measures the
+light sensors, faces the brightest direction and drives there, steering with
+the left/right difference. When the light drops 15 % below the brightest point
+it passed, it backs up to that point and scans again. Two scans in a row
+without a clear improvement mean it has arrived; it then rests and restarts
+by itself when the light changes by more than 30 %.
+
+Bumpers, ACS, low battery, blocked motors and motor over-current are handled
+as in OVERDRIVE. The LEDs show the state: a running light while scanning, the
+brighter side while driving, all LEDs pulsing on arrival. When a serial link
+is present (cable or the planned ESP32 bridge), the program also prints the
+OVERDRIVE telemetry, so the web loader dashboard shows track and light values;
+commands: `start`, `stop`, `status`, `speed <30..120>`, `tele <ms|off>`,
+`zero`.
+
 ### ISP programmer
 
 The loader also has an ISP mode for when the bootloader cannot write the flash

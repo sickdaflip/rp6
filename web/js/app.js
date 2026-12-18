@@ -371,6 +371,11 @@ document.addEventListener('alpine:init', () => {
       const first = !this.od;
       this.od = data;
       if (first) this.odSpeed = data.cs;
+      // Programs can announce their own mode list (RP6 LightHunter: idle,seek).
+      if (typeof data.ml === 'string') {
+        const modes = data.ml.split(',').filter(Boolean);
+        if (modes.join() !== this.odModes.join()) this.odModes = modes;
+      }
       const last = odTrack[odTrack.length - 1];
       if (!last || Math.hypot(last.x - data.x, last.y - data.y) >= 5) {
         odTrack.push({ x: data.x, y: data.y });
