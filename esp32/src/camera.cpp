@@ -7,6 +7,7 @@
 #include "config.h"
 #include <Preferences.h>
 #include <esp_camera.h>
+#include <Wire.h>
 
 namespace cam {
 
@@ -15,9 +16,62 @@ static Settings cfg = {FRAMESIZE_VGA, 12, false, false, 0};
 static Preferences prefs;
 static esp_err_t lastError = ESP_OK;
 
+static String probeText = "";
+
 int error()
 {
 	return lastError;
+}
+
+String probe()
+{
+	return probeText;
+}
+
+/* After a failed init: clock the sensor ourselves, scan the SCCB bus and read
+ * the id registers of the common sensor families, so we can see what is
+ * actually fitted. */
+static void probeSensor()
+{
+	ledcSetup(7, 20000000, 1);
+	ledcAttachPin(CAM_PIN_XCLK, 7);
+	ledcWrite(7, 1);
+	delay(50);
+	Wire1.begin(CAM_PIN_SIOD, CAM_PIN_SIOC, 100000);
+	auto rd8 = [](uint8_t addr, uint8_t reg) -> int {
+		Wire1.beginTransmission(addr);
+		Wire1.write(reg);
+		if (Wire1.endTransmission(true) != 0) return -1;
+		if (Wire1.requestFrom(addr, (uint8_t)1) != 1) return -1;
+		return Wire1.read();
+	};
+	auto rd16 = [](uint8_t addr, uint16_t reg) -> int {
+		Wire1.beginTransmission(addr);
+		Wire1.write(reg >> 8);
+		Wire1.write(reg & 0xff);
+		if (Wire1.endTransmission(true) != 0) return -1;
+		if (Wire1.requestFrom(addr, (uint8_t)1) != 1) return -1;
+		return Wire1.read();
+	};
+	char buf[96];
+	String out;
+	for (uint8_t a = 1; a < 127; a++) {
+		Wire1.beginTransmission(a);
+		if (Wire1.endTransmission() != 0) continue;
+		/* OV2640 needs the sensor register bank selected first. */
+		Wire1.beginTransmission(a);
+		Wire1.write(0xff);
+		Wire1.write(0x01);
+		Wire1.endTransmission();
+		snprintf(buf, sizeof buf, "0x%02X: 0A/0B=%02X%02X F0/F1=%02X%02X 300A/B=%02X%02X; ", a,
+		         rd8(a, 0x0a) & 0xff, rd8(a, 0x0b) & 0xff, rd8(a, 0xf0) & 0xff, rd8(a, 0xf1) & 0xff,
+		         rd16(a, 0x300a) & 0xff, rd16(a, 0x300b) & 0xff);
+		out += buf;
+	}
+	Wire1.end();
+	ledcDetachPin(CAM_PIN_XCLK);
+	probeText = out.length() ? out : String("no device on SCCB");
+	log_w("camera probe: %s", probeText.c_str());
 }
 
 static void apply()
@@ -85,6 +139,7 @@ bool begin()
 	}
 	if (err != ESP_OK) {
 		ready = false;
+		probeSensor();
 		return false;
 	}
 	if (cfg.frameSize > attempts[0].size) cfg.frameSize = FRAMESIZE_VGA;

@@ -12,6 +12,7 @@ bool begin();
 bool ok();
 const char *sensorName();
 int error();            // last esp_camera_init() result, 0 = ok
+String probe();         // id registers read after a failed init
 
 /* Settings are stored in NVS and applied on boot. */
 struct Settings {

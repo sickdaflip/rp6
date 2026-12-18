@@ -73,7 +73,7 @@ label.chk{display:flex;gap:8px;align-items:center;cursor:pointer}
 .list button:hover{background:var(--soft)}.list button.sel{background:var(--blue-soft);color:var(--blue)}
 .list .grp{padding:6px 12px;font-size:12px;font-weight:600;color:var(--muted);background:var(--soft)}
 canvas{width:100%;display:block;border-radius:8px;background:var(--soft)}
-dl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:0}dt{color:var(--muted)}dd{margin:0}
+dl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:0}dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere}
 .hide{display:none!important}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--card);padding:9px 14px;border-radius:9px;font-weight:500;z-index:50;box-shadow:0 8px 24px rgba(0,0,0,.25)}
 .modes{display:flex;flex-wrap:wrap;gap:6px}
@@ -728,7 +728,7 @@ function renderStatus() {
   if (w.ap) rows.push([t('wifi.ap'), w.apSsid], [t('wifi.apPass'), 'rp6robot']);
   $('wifiInfo').innerHTML = rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('');
   $('sysInfo').innerHTML = [[t('sys.fw'), s.fw], [t('sys.up'), fmtUp(s.uptime)], [t('sys.heap'), kb(s.heap)], [t('sys.psram'), kb(s.psram)],
-    [t('sys.cam'), s.cam.ok ? s.cam.sensor : t('sys.camErr', {err: s.cam.err})], ['PSRAM', s.cam.psram ? t('sys.yes') : t('sys.no')], [t('sys.int1'), s.rp6.int1 ? 'high' : 'low'], [t('sys.clients'), s.clients]]
+    [t('sys.cam'), s.cam.ok ? s.cam.sensor : t('sys.camErr', {err: s.cam.err})], ['PSRAM', s.cam.psram ? t('sys.yes') : t('sys.no')], ...(s.cam.probe ? [['SCCB', s.cam.probe]] : []), [t('sys.int1'), s.rp6.int1 ? 'high' : 'low'], [t('sys.clients'), s.clients]]
     .map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('');
   if (s.cam.ok) {
     $('cSize').value = s.cam.framesize; $('cQ').value = s.cam.quality; $('cQv').textContent = s.cam.quality;
