@@ -6,7 +6,7 @@
 #pragma once
 
 #define FW_NAME     "RP6 WiFi Bridge"
-#define FW_VERSION  "1.0.2"
+#define FW_VERSION  "1.0.3"
 
 // Expansion board wiring (see the wiring plan)
 #define PIN_RP6_RX      41   // from RP6 TX (USRBUS Y1) via level shifter A
@@ -42,5 +42,8 @@
 #define CAM_PIN_VSYNC   6
 #define CAM_PIN_HREF    7
 #define CAM_PIN_PCLK    13
+
+#define OTA_URL         "https://sickdaflip.github.io/rp6/esp32/firmware.bin"
+#define OTA_MANIFEST    "https://sickdaflip.github.io/rp6/esp32/manifest.json"
 
 #define MAX_IMAGE_BYTES 0x8000   // largest AVR image accepted for upload

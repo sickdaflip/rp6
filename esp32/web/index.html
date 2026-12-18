@@ -246,7 +246,12 @@ kbd{border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;paddi
   </div>
   <div class="card">
     <h2 data-i="ota.title">ESP firmware update</h2>
-    <p class="muted small" data-i="ota.hint">Choose firmware.bin from the build. The ESP restarts afterwards.</p>
+    <div class="row" style="margin-bottom:6px;justify-content:space-between">
+      <span id="otaAvail" class="small muted"></span>
+      <button class="btn pri" id="ghBtn" data-i="ota.github">Update from GitHub</button>
+    </div>
+    <div class="prog" style="margin-bottom:14px"><i id="ghBar"></i></div>
+    <p class="muted small" data-i="ota.hint">Or choose a firmware.bin file. The ESP restarts afterwards.</p>
     <div class="row" style="margin-bottom:10px"><input type="file" id="otaFile" accept=".bin"></div>
     <div class="row" style="margin-bottom:10px"><button class="btn pri" id="otaBtn" disabled data-i="ota.go">Update</button></div>
     <div class="prog"><i id="otaBar"></i></div>
@@ -276,7 +281,7 @@ const I18N = {
     'wifi.mode':'Connection','wifi.sta':'Network','wifi.ap':'Own access point','wifi.ip':'Address','wifi.rssi':'Signal','wifi.apPass':'AP password','wifi.none':'not connected',
     'cam.title':'Camera','cam.size':'Resolution','cam.quality':'JPEG quality (lower = better)','cam.bright':'Brightness','cam.vflip':'Flip vertically','cam.hmirror':'Mirror horizontally',
     'sys.title':'Bridge','sys.fw':'Firmware','sys.up':'Uptime','sys.heap':'Free RAM','sys.psram':'Free PSRAM','sys.cam':'Camera','sys.int1':'INT1','sys.clients':'Web clients','sys.i2c':'Scan I²C bus','sys.restart':'Restart ESP','sys.i2cNone':'No device answered.','sys.i2cFound':'Found: {list}','sys.restarting':'Restarting…','sys.camErr':'error {err}','sys.yes':'found','sys.no':'not found',
-    'ota.title':'ESP firmware update','ota.hint':'Choose firmware.bin from the build. The ESP restarts afterwards.','ota.go':'Update','ota.done':'Update done, restarting…',
+    'ota.title':'ESP firmware update','ota.hint':'Or choose a firmware.bin file. The ESP restarts afterwards.','ota.github':'Update from GitHub','ota.avail':'Installed {cur}, available on GitHub {new}','ota.checkFail':'Version check failed (no internet?)','err.noInternet':'The ESP has no internet connection.','ota.current':'Up to date ({cur})','ota.go':'Update','ota.done':'Update done, restarting…',
     'ws.lost':'Connection lost, reconnecting…','ws.back':'Connected',
     'log.reset':'Reset, waiting for the bootloader…','log.highSpeed':'Switching to 500 kBaud…','log.uploading':'Writing {start}–{end}','log.retry':'Page {page}: CRC error, retry {retry}',
     'err.noBanner':'The bootloader does not answer. Is the RP6 switched on and the reset line connected?','err.noId':'No answer to the ID request.','err.boardNotSupported':'This board cannot be programmed here.','err.tooLarge':'The program is too large.',
@@ -300,7 +305,7 @@ const I18N = {
     'wifi.mode':'Verbindung','wifi.sta':'Netz','wifi.ap':'Eigener Access Point','wifi.ip':'Adresse','wifi.rssi':'Signal','wifi.apPass':'AP-Passwort','wifi.none':'nicht verbunden',
     'cam.title':'Kamera','cam.size':'Auflösung','cam.quality':'JPEG-Qualität (kleiner = besser)','cam.bright':'Helligkeit','cam.vflip':'Vertikal spiegeln','cam.hmirror':'Horizontal spiegeln',
     'sys.title':'Bridge','sys.fw':'Firmware','sys.up':'Laufzeit','sys.heap':'Freier RAM','sys.psram':'Freies PSRAM','sys.cam':'Kamera','sys.int1':'INT1','sys.clients':'Web-Clients','sys.i2c':'I²C-Bus scannen','sys.restart':'ESP neu starten','sys.i2cNone':'Kein Gerät hat geantwortet.','sys.i2cFound':'Gefunden: {list}','sys.restarting':'Starte neu…','sys.camErr':'Fehler {err}','sys.yes':'gefunden','sys.no':'nicht gefunden',
-    'ota.title':'ESP-Firmware aktualisieren','ota.hint':'firmware.bin aus dem Build wählen. Der ESP startet danach neu.','ota.go':'Aktualisieren','ota.done':'Update fertig, starte neu…',
+    'ota.title':'ESP-Firmware aktualisieren','ota.hint':'Oder eine firmware.bin-Datei wählen. Der ESP startet danach neu.','ota.github':'Von GitHub aktualisieren','ota.avail':'Installiert {cur}, auf GitHub {new}','ota.checkFail':'Versionsprüfung fehlgeschlagen (kein Internet?)','err.noInternet':'Der ESP hat keine Internetverbindung.','ota.current':'Aktuell ({cur})','ota.go':'Aktualisieren','ota.done':'Update fertig, starte neu…',
     'ws.lost':'Verbindung weg, verbinde neu…','ws.back':'Verbunden',
     'log.reset':'Reset, warte auf den Bootloader…','log.highSpeed':'Wechsle auf 500 kBaud…','log.uploading':'Schreibe {start}–{end}','log.retry':'Seite {page}: CRC-Fehler, Versuch {retry}',
     'err.noBanner':'Der Bootloader antwortet nicht. Ist der RP6 eingeschaltet und die Reset-Leitung angeschlossen?','err.noId':'Keine Antwort auf die ID-Abfrage.','err.boardNotSupported':'Dieses Board lässt sich hier nicht programmieren.','err.tooLarge':'Das Programm ist zu groß.',
@@ -324,7 +329,7 @@ const I18N = {
     'wifi.mode':'Conexión','wifi.sta':'Red','wifi.ap':'Punto de acceso propio','wifi.ip':'Dirección','wifi.rssi':'Señal','wifi.apPass':'Contraseña del AP','wifi.none':'sin conexión',
     'cam.title':'Cámara','cam.size':'Resolución','cam.quality':'Calidad JPEG (menor = mejor)','cam.bright':'Brillo','cam.vflip':'Voltear vertical','cam.hmirror':'Espejo horizontal',
     'sys.title':'Puente','sys.fw':'Firmware','sys.up':'Tiempo activo','sys.heap':'RAM libre','sys.psram':'PSRAM libre','sys.cam':'Cámara','sys.int1':'INT1','sys.clients':'Clientes web','sys.i2c':'Escanear bus I²C','sys.restart':'Reiniciar ESP','sys.i2cNone':'Ningún dispositivo respondió.','sys.i2cFound':'Encontrado: {list}','sys.restarting':'Reiniciando…','sys.camErr':'error {err}','sys.yes':'encontrada','sys.no':'no encontrada',
-    'ota.title':'Actualizar firmware del ESP','ota.hint':'Elige firmware.bin de la compilación. El ESP se reinicia después.','ota.go':'Actualizar','ota.done':'Actualización lista, reiniciando…',
+    'ota.title':'Actualizar firmware del ESP','ota.hint':'O elige un archivo firmware.bin. El ESP se reinicia después.','ota.github':'Actualizar desde GitHub','ota.avail':'Instalada {cur}, en GitHub {new}','ota.checkFail':'Falló la comprobación de versión (¿sin internet?)','err.noInternet':'El ESP no tiene conexión a internet.','ota.current':'Al día ({cur})','ota.go':'Actualizar','ota.done':'Actualización lista, reiniciando…',
     'ws.lost':'Conexión perdida, reconectando…','ws.back':'Conectado',
     'log.reset':'Reinicio, esperando al bootloader…','log.highSpeed':'Cambiando a 500 kBaud…','log.uploading':'Escribiendo {start}–{end}','log.retry':'Página {page}: error CRC, intento {retry}',
     'err.noBanner':'El bootloader no responde. ¿Está el RP6 encendido y la línea de reinicio conectada?','err.noId':'Sin respuesta a la consulta de ID.','err.boardNotSupported':'Esta placa no se puede programar aquí.','err.tooLarge':'El programa es demasiado grande.',
@@ -348,7 +353,7 @@ const I18N = {
     'wifi.mode':'Connexion','wifi.sta':'Réseau','wifi.ap':'Point d’accès propre','wifi.ip':'Adresse','wifi.rssi':'Signal','wifi.apPass':'Mot de passe AP','wifi.none':'non connecté',
     'cam.title':'Caméra','cam.size':'Résolution','cam.quality':'Qualité JPEG (plus petit = meilleur)','cam.bright':'Luminosité','cam.vflip':'Retourner verticalement','cam.hmirror':'Miroir horizontal',
     'sys.title':'Passerelle','sys.fw':'Firmware','sys.up':'Durée de fonctionnement','sys.heap':'RAM libre','sys.psram':'PSRAM libre','sys.cam':'Caméra','sys.int1':'INT1','sys.clients':'Clients web','sys.i2c':'Scanner le bus I²C','sys.restart':'Redémarrer l’ESP','sys.i2cNone':'Aucun appareil n’a répondu.','sys.i2cFound':'Trouvé : {list}','sys.restarting':'Redémarrage…','sys.camErr':'erreur {err}','sys.yes':'trouvée','sys.no':'introuvable',
-    'ota.title':'Mise à jour du firmware ESP','ota.hint':'Choisissez firmware.bin issu de la compilation. L’ESP redémarre ensuite.','ota.go':'Mettre à jour','ota.done':'Mise à jour terminée, redémarrage…',
+    'ota.title':'Mise à jour du firmware ESP','ota.hint':'Ou choisissez un fichier firmware.bin. L’ESP redémarre ensuite.','ota.github':'Mettre à jour depuis GitHub','ota.avail':'Installée {cur}, sur GitHub {new}','ota.checkFail':'Vérification de version impossible (pas d’internet ?)','err.noInternet':'L’ESP n’a pas de connexion internet.','ota.current':'À jour ({cur})','ota.go':'Mettre à jour','ota.done':'Mise à jour terminée, redémarrage…',
     'ws.lost':'Connexion perdue, reconnexion…','ws.back':'Connecté',
     'log.reset':'Réinitialisation, attente du bootloader…','log.highSpeed':'Passage à 500 kBaud…','log.uploading':'Écriture {start}–{end}','log.retry':'Page {page} : erreur CRC, essai {retry}',
     'err.noBanner':'Le bootloader ne répond pas. Le RP6 est-il allumé et la ligne de reset connectée ?','err.noId':'Pas de réponse à la demande d’ID.','err.boardNotSupported':'Cette carte ne peut pas être programmée ici.','err.tooLarge':'Le programme est trop grand.',
@@ -414,7 +419,7 @@ $('tabs').onclick = (e) => {
   const b = e.target.closest('button'); if (!b) return;
   document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('act', x === b));
   ['drive','term','prog','set'].forEach(n => $('tab-' + n).classList.toggle('hide', n !== b.dataset.tab));
-  if (b.dataset.tab === 'set') loadStatus();
+  if (b.dataset.tab === 'set') loadStatus().then(checkOta);
   if (b.dataset.tab === 'prog' && !manifestLoaded) loadManifest();
   if (b.dataset.tab === 'term') scrollTerm();
 };
@@ -706,6 +711,8 @@ function onEvent(e) {
       { const msg = e.ok ? t('info.ok', {...e, ub: e.ub > 0 ? e.ub.toFixed(2) : '–'}) : t(e.err); upLog(msg); toast(msg); }
       break;
     case 'started': addEvent(t('prog.started')); track.length = 0; break;
+    case 'ota': $('ghBar').style.width = e.pct + '%'; break;
+    case 'otaDone': if (e.ok) toast(t('ota.done')); else { toast(t(e.err)); $('ghBtn').disabled = false; } break;
     case 'int1': if (status) { status.rp6.int1 = e.v; renderStatus(); } break;
   }
 }
@@ -764,6 +771,17 @@ $('i2cBtn').onclick = async () => {
   catch (e) { toast(t(e.message)); }
 };
 $('restartBtn').onclick = () => api('/api/restart', {method: 'POST'}).then(() => toast(t('sys.restarting'))).catch(() => {});
+async function checkOta() {
+  if (!status) return;
+  try {
+    const m = await (await fetch('https://sickdaflip.github.io/rp6/esp32/manifest.json?t=' + Date.now(), {cache: 'no-store'})).json();
+    $('otaAvail').textContent = m.version === status.fw ? t('ota.current', {cur: status.fw}) : t('ota.avail', {cur: status.fw, new: m.version});
+  } catch (e) { $('otaAvail').textContent = t('ota.checkFail'); }
+}
+$('ghBtn').onclick = async () => {
+  $('ghBtn').disabled = true; $('ghBar').style.width = '0';
+  try { await api('/api/ota/github', {method: 'POST'}); } catch (e) { toast(t(e.message)); $('ghBtn').disabled = false; }
+};
 $('otaFile').onchange = (e) => { $('otaBtn').disabled = !e.target.files.length; };
 $('otaBtn').onclick = () => {
   const f = $('otaFile').files[0]; if (!f) return;

@@ -20,6 +20,7 @@
  *   GET  /capture          single JPEG
  *   GET  /api/i2c          I2C bus scan
  *   POST /api/ota          body = ESP firmware .bin
+ *   POST /api/ota/github   download the current firmware from GitHub Pages and flash it
  *   POST /api/restart
  * Port 81
  *   GET  /stream           MJPEG stream
@@ -30,7 +31,9 @@
 #include "net.h"
 #include "rp6_link.h"
 #include "web_index.h"
+#include <HTTPClient.h>
 #include <Update.h>
+#include <WiFiClientSecure.h>
 #include <WiFi.h>
 #include <Wire.h>
 #include <esp_camera.h>
@@ -420,6 +423,79 @@ static esp_err_t handleOta(httpd_req_t *req)
 	return ESP_OK;
 }
 
+/* Download the current firmware from the GitHub Pages site and flash it. */
+static volatile bool githubBusy;
+
+static void githubTask(void *)
+{
+	const char *err = nullptr;
+	{
+		WiFiClientSecure tls;
+		tls.setInsecure();   // public file, integrity is checked by Update (image header + checksum)
+		HTTPClient http;
+		http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+		http.setTimeout(15000);
+		String url = String(OTA_URL) + "?t=" + String(millis());
+		if (!http.begin(tls, url)) {
+			err = "err.net";
+		} else {
+			int code = http.GET();
+			int len = http.getSize();
+			if (code != 200 || len <= 0) err = "err.net";
+			else if (!Update.begin(len)) err = "err.otaBegin";
+			else {
+				WiFiClient *stream = http.getStreamPtr();
+				uint8_t buf[2048];
+				int done = 0, lastPct = -1;
+				uint32_t idle = millis();
+				while (done < len && millis() - idle < 15000) {
+					int n = stream->available();
+					if (n <= 0) {
+						delay(5);
+						continue;
+					}
+					n = stream->readBytes(buf, min(n, (int)sizeof buf));
+					if (Update.write(buf, n) != (size_t)n) { err = "err.otaWrite"; break; }
+					done += n;
+					idle = millis();
+					int pct = (int)((int64_t)done * 100 / len);
+					if (pct != lastPct && pct % 5 == 0) {
+						char ev[48];
+						snprintf(ev, sizeof ev, "{\"ev\":\"ota\",\"pct\":%d}", pct);
+						broadcastEvent(ev);
+						lastPct = pct;
+					}
+				}
+				if (!err && done < len) err = "err.otaWrite";
+				if (err) Update.abort();
+				else if (!Update.end(true)) err = "err.otaEnd";
+			}
+			http.end();
+		}
+	}
+	char ev[64];
+	snprintf(ev, sizeof ev, "{\"ev\":\"otaDone\",\"ok\":%s,\"err\":\"%s\"}", err ? "false" : "true", err ? err : "");
+	broadcastEvent(ev);
+	githubBusy = false;
+	if (!err) {
+		vTaskDelay(pdMS_TO_TICKS(1500));
+		ESP.restart();
+	}
+	vTaskDelete(nullptr);
+}
+
+static esp_err_t handleOtaGithub(httpd_req_t *req)
+{
+	if (rp6::busy() || githubBusy) return sendError(req, "409 Conflict", "err.busy");
+	if (!net::staConnected()) return sendError(req, "409 Conflict", "err.noInternet");
+	githubBusy = true;
+	if (xTaskCreatePinnedToCore(githubTask, "otagh", 12288, nullptr, 2, nullptr, 1) != pdPASS) {
+		githubBusy = false;
+		return sendError(req, "500 Internal Server Error", "err.memory");
+	}
+	return sendJson(req, "{\"ok\":true}", "202 Accepted");
+}
+
 static esp_err_t handleRestart(httpd_req_t *req)
 {
 	sendJson(req, "{\"ok\":true}");
@@ -496,6 +572,7 @@ void begin()
 	route("/api/i2c", HTTP_GET, handleI2c);
 	route("/api/ota", HTTP_POST, handleOta);
 	route("/api/restart", HTTP_POST, handleRestart);
+	route("/api/ota/github", HTTP_POST, handleOtaGithub);
 	httpd_register_err_handler(server, HTTPD_404_NOT_FOUND, handleNotFound);
 
 	httpd_config_t s = HTTPD_DEFAULT_CONFIG();
