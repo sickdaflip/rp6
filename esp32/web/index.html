@@ -779,9 +779,40 @@ async function checkOta() {
     $('otaAvail').textContent = m.version === status.fw ? t('ota.current', {cur: status.fw}) : t('ota.avail', {cur: status.fw, new: m.version});
   } catch (e) { $('otaAvail').textContent = t('ota.checkFail'); }
 }
+/* Update from GitHub: the browser downloads firmware.bin and uploads it to the
+ * ESP, the same path as a manual file upload. Progress: download 0-50 %, upload 50-100 %. */
+function uploadFirmware(blob, bar, offset, scale) {
+  return new Promise((resolve, reject) => {
+    const x = new XMLHttpRequest();
+    x.open('POST', '/api/ota');
+    x.upload.onprogress = (e) => { if (e.lengthComputable) bar.style.width = (offset + e.loaded / e.total * scale) + '%'; };
+    x.onload = () => { let j = {}; try { j = JSON.parse(x.responseText); } catch (e) { /* empty */ } j.ok ? resolve() : reject(new Error(j.err || 'err.net')); };
+    x.onerror = () => reject(new Error('err.net'));
+    x.send(blob);
+  });
+}
 $('ghBtn').onclick = async () => {
-  $('ghBtn').disabled = true; $('ghBar').style.width = '0';
-  try { await api('/api/ota/github', {method: 'POST'}); } catch (e) { toast(t(e.message)); $('ghBtn').disabled = false; }
+  const bar = $('ghBar');
+  $('ghBtn').disabled = true; bar.style.width = '0';
+  try {
+    const r = await fetch('https://sickdaflip.github.io/rp6/esp32/firmware.bin?t=' + Date.now(), {cache: 'no-store'});
+    if (!r.ok) throw new Error('err.net');
+    const total = +r.headers.get('content-length') || 0, reader = r.body.getReader(), parts = [];
+    let got = 0;
+    for (;;) {
+      const {done, value} = await reader.read();
+      if (done) break;
+      parts.push(value); got += value.length;
+      if (total) bar.style.width = (got / total * 50) + '%';
+    }
+    await uploadFirmware(new Blob(parts), bar, 50, 50);
+    bar.style.width = '100%';
+    toast(t('ota.done'));
+    setTimeout(() => location.reload(), 8000);
+  } catch (e) {
+    toast(t(e.message === 'Failed to fetch' ? 'err.net' : e.message));
+    $('ghBtn').disabled = false;
+  }
 };
 $('otaFile').onchange = (e) => { $('otaBtn').disabled = !e.target.files.length; };
 $('otaBtn').onclick = () => {
@@ -789,7 +820,7 @@ $('otaBtn').onclick = () => {
   const x = new XMLHttpRequest();
   x.open('POST', '/api/ota');
   x.upload.onprogress = (e) => { if (e.lengthComputable) $('otaBar').style.width = (e.loaded / e.total * 100) + '%'; };
-  x.onload = () => { let j = {}; try { j = JSON.parse(x.responseText); } catch (e) { /* empty */ } toast(j.ok ? t('ota.done') : t(j.err || 'err.net')); };
+  x.onload = () => { let j = {}; try { j = JSON.parse(x.responseText); } catch (e) { /* empty */ } toast(j.ok ? t('ota.done') : t(j.err || 'err.net')); if (j.ok) setTimeout(() => location.reload(), 8000); };
   x.onerror = () => toast(t('err.net'));
   $('otaBtn').disabled = true;
   x.send(f);

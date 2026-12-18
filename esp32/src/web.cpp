@@ -442,6 +442,7 @@ static void githubTask(void *)
 		} else {
 			int code = http.GET();
 			int len = http.getSize();
+			log_i("github ota: HTTP %d, %d bytes, heap %u", code, len, ESP.getFreeHeap());
 			if (code != 200 || len <= 0) err = "err.net";
 			else if (!Update.begin(len)) err = "err.otaBegin";
 			else {
