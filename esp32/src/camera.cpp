@@ -18,7 +18,8 @@ static Settings cfg = {FRAMESIZE_VGA, 12, false, false, 0};
 static Preferences prefs;
 static esp_err_t lastError = ESP_OK;
 static bool softJpeg;
-static framesize_t maxSize = FRAMESIZE_UXGA;   // sensor delivers raw frames, the ESP encodes JPEG
+static framesize_t maxSize = FRAMESIZE_UXGA;
+static volatile int inUse;   // frames handed out by grab() and not yet released   // sensor delivers raw frames, the ESP encodes JPEG
 
 static String probeText = "";
 
@@ -246,8 +247,12 @@ bool grab(Frame &f)
 {
 	f = {};
 	if (!ready) return false;
+	inUse++;
 	f.fb = esp_camera_fb_get();
-	if (!f.fb) return false;
+	if (!f.fb) {
+		inUse--;
+		return false;
+	}
 	if (f.fb->format == PIXFORMAT_JPEG) {
 		f.buf = f.fb->buf;
 		f.len = f.fb->len;
@@ -258,6 +263,7 @@ bool grab(Frame &f)
 	if (!frame2jpg(f.fb, q, &f.buf, &f.len)) {
 		esp_camera_fb_return(f.fb);
 		f.fb = nullptr;
+		inUse--;
 		return false;
 	}
 	f.own = true;
@@ -268,9 +274,25 @@ bool grab(Frame &f)
 
 void release(Frame &f)
 {
+	if (!f.buf && !f.fb) return;
 	if (f.own) free(f.buf);
 	if (f.fb) esp_camera_fb_return(f.fb);
 	f = {};
+	inUse--;
+}
+
+/* Flash writes (OTA) suspend the PSRAM cache, and a running camera then
+ * crashes the ESP: stop it completely before updating. */
+void stop()
+{
+	if (!ready) return;
+	ready = false;
+	uint32_t t = millis();
+	while (inUse > 0 && millis() - t < 3000) delay(10);
+	delay(100);
+	esp_camera_deinit();
+	confirmRunning();
+	log_i("camera stopped for the update");
 }
 
 Settings get()

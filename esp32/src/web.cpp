@@ -403,6 +403,7 @@ static void restartLater()
 static esp_err_t handleOta(httpd_req_t *req)
 {
 	if (rp6::busy()) return sendError(req, "409 Conflict", "err.busy");
+	cam::stop();
 	if (!Update.begin(req->content_len)) return sendError(req, "400 Bad Request", "err.otaBegin");
 	char *buf = (char *)malloc(4096);
 	if (!buf) return sendError(req, "500 Internal Server Error", "err.memory");
@@ -444,7 +445,7 @@ static void githubTask(void *)
 			int len = http.getSize();
 			log_i("github ota: HTTP %d, %d bytes, heap %u", code, len, ESP.getFreeHeap());
 			if (code != 200 || len <= 0) err = "err.net";
-			else if (!Update.begin(len)) err = "err.otaBegin";
+			else if ((cam::stop(), !Update.begin(len))) err = "err.otaBegin";
 			else {
 				WiFiClient *stream = http.getStreamPtr();
 				uint8_t buf[2048];

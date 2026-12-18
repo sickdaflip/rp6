@@ -6,7 +6,7 @@
 #pragma once
 
 #define FW_NAME     "RP6 WiFi Bridge"
-#define FW_VERSION  "1.0.7"
+#define FW_VERSION  "1.0.8"
 
 // Expansion board wiring (see the wiring plan)
 #define PIN_RP6_RX      41   // from RP6 TX (USRBUS Y1) via level shifter A
