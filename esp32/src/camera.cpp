@@ -13,6 +13,12 @@ namespace cam {
 static bool ready;
 static Settings cfg = {FRAMESIZE_VGA, 12, false, false, 0};
 static Preferences prefs;
+static esp_err_t lastError = ESP_OK;
+
+int error()
+{
+	return lastError;
+}
 
 static void apply()
 {
@@ -34,43 +40,54 @@ bool begin()
 	cfg.hmirror = prefs.getBool("hm", false);
 	cfg.brightness = prefs.getChar("br", 0);
 
-	camera_config_t c = {};
-	c.ledc_channel = LEDC_CHANNEL_0;
-	c.ledc_timer = LEDC_TIMER_0;
-	c.pin_d0 = CAM_PIN_D0;
-	c.pin_d1 = CAM_PIN_D1;
-	c.pin_d2 = CAM_PIN_D2;
-	c.pin_d3 = CAM_PIN_D3;
-	c.pin_d4 = CAM_PIN_D4;
-	c.pin_d5 = CAM_PIN_D5;
-	c.pin_d6 = CAM_PIN_D6;
-	c.pin_d7 = CAM_PIN_D7;
-	c.pin_xclk = CAM_PIN_XCLK;
-	c.pin_pclk = CAM_PIN_PCLK;
-	c.pin_vsync = CAM_PIN_VSYNC;
-	c.pin_href = CAM_PIN_HREF;
-	c.pin_sccb_sda = CAM_PIN_SIOD;
-	c.pin_sccb_scl = CAM_PIN_SIOC;
-	c.pin_pwdn = CAM_PIN_PWDN;
-	c.pin_reset = CAM_PIN_RESET;
-	c.xclk_freq_hz = 20000000;
-	c.pixel_format = PIXFORMAT_JPEG;
-	c.frame_size = FRAMESIZE_UXGA;   // allocate for the largest size, switch afterwards
-	c.jpeg_quality = 12;
-	c.fb_count = 2;
-	c.fb_location = CAMERA_FB_IN_PSRAM;
-	c.grab_mode = CAMERA_GRAB_LATEST;
-	if (!psramFound()) {
-		c.frame_size = FRAMESIZE_SVGA;
-		c.fb_count = 1;
-		c.fb_location = CAMERA_FB_IN_DRAM;
+	/* Try the full setup first, then gentler ones: lower clock, fewer buffers. */
+	struct Attempt { int xclk; framesize_t size; int fbs; camera_fb_location_t where; };
+	const Attempt attempts[] = {
+		{20000000, FRAMESIZE_UXGA, 2, CAMERA_FB_IN_PSRAM},
+		{10000000, FRAMESIZE_SVGA, 1, CAMERA_FB_IN_PSRAM},
+		{10000000, FRAMESIZE_VGA, 1, CAMERA_FB_IN_DRAM},
+	};
+	esp_err_t err = ESP_FAIL;
+	for (const Attempt &a : attempts) {
+		if (a.where == CAMERA_FB_IN_PSRAM && !psramFound()) continue;
+		camera_config_t c = {};
+		c.ledc_channel = LEDC_CHANNEL_0;
+		c.ledc_timer = LEDC_TIMER_0;
+		c.pin_d0 = CAM_PIN_D0;
+		c.pin_d1 = CAM_PIN_D1;
+		c.pin_d2 = CAM_PIN_D2;
+		c.pin_d3 = CAM_PIN_D3;
+		c.pin_d4 = CAM_PIN_D4;
+		c.pin_d5 = CAM_PIN_D5;
+		c.pin_d6 = CAM_PIN_D6;
+		c.pin_d7 = CAM_PIN_D7;
+		c.pin_xclk = CAM_PIN_XCLK;
+		c.pin_pclk = CAM_PIN_PCLK;
+		c.pin_vsync = CAM_PIN_VSYNC;
+		c.pin_href = CAM_PIN_HREF;
+		c.pin_sccb_sda = CAM_PIN_SIOD;
+		c.pin_sccb_scl = CAM_PIN_SIOC;
+		c.pin_pwdn = CAM_PIN_PWDN;
+		c.pin_reset = CAM_PIN_RESET;
+		c.xclk_freq_hz = a.xclk;
+		c.pixel_format = PIXFORMAT_JPEG;
+		c.frame_size = a.size;
+		c.jpeg_quality = 12;
+		c.fb_count = a.fbs;
+		c.fb_location = a.where;
+		c.grab_mode = a.fbs > 1 ? CAMERA_GRAB_LATEST : CAMERA_GRAB_WHEN_EMPTY;
+		err = esp_camera_init(&c);
+		lastError = err;
+		if (err == ESP_OK) break;
+		log_e("camera init failed: 0x%x (xclk %d, fb %d)", err, a.xclk, a.fbs);
+		esp_camera_deinit();
+		delay(100);
 	}
-	esp_err_t err = esp_camera_init(&c);
 	if (err != ESP_OK) {
-		log_e("camera init failed: 0x%x", err);
 		ready = false;
 		return false;
 	}
+	if (cfg.frameSize > attempts[0].size) cfg.frameSize = FRAMESIZE_VGA;
 	ready = true;
 	apply();
 	return true;

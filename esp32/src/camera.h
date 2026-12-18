@@ -11,6 +11,7 @@ namespace cam {
 bool begin();
 bool ok();
 const char *sensorName();
+int error();            // last esp_camera_init() result, 0 = ok
 
 /* Settings are stored in NVS and applied on boot. */
 struct Settings {

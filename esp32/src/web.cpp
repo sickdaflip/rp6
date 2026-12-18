@@ -259,7 +259,10 @@ static esp_err_t handleStatus(httpd_req_t *req)
 	j += ",\"sensor\":\"" + String(cam::sensorName()) + "\"";
 	j += ",\"framesize\":" + String(c.frameSize) + ",\"quality\":" + String(c.quality);
 	j += ",\"vflip\":" + String(c.vflip ? 1 : 0) + ",\"hmirror\":" + String(c.hmirror ? 1 : 0);
-	j += ",\"brightness\":" + String(c.brightness) + "}";
+	j += ",\"brightness\":" + String(c.brightness);
+	char errHex[12];
+	snprintf(errHex, sizeof errHex, "0x%x", cam::error());
+	j += ",\"err\":\"" + String(errHex) + "\",\"psram\":" + String(psramFound() ? "true" : "false") + "}";
 	j += ",\"rp6\":{\"busy\":" + String(rp6::busy() ? "true" : "false");
 	j += ",\"int1\":" + String(rp6::int1() ? 1 : 0) + ",\"baud\":" + String(RP6_BAUD) + "}";
 	j += ",\"clients\":" + String(clientCount());
