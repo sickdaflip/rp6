@@ -26,6 +26,7 @@ static String probeText = "";
  * arrive. If the ESP crashed in between, the camera is skipped on the next boot
  * so a misbehaving sensor can never lock the bridge in a boot loop. */
 static RTC_NOINIT_ATTR uint32_t camGuard;
+static RTC_NOINIT_ATTR uint32_t camStage;   // attempt that was running when the guard was armed
 static const uint32_t CAM_GUARD_MAGIC = 0xCA3E57A7;
 static bool guardArmed;
 
@@ -108,15 +109,20 @@ bool begin()
 {
 	esp_reset_reason_t why = esp_reset_reason();
 	bool crashed = why == ESP_RST_PANIC || why == ESP_RST_INT_WDT || why == ESP_RST_TASK_WDT || why == ESP_RST_WDT;
-	if (camGuard == CAM_GUARD_MAGIC && crashed) {
-		camGuard = 0;
-		lastError = ESP_ERR_INVALID_STATE;
-		probeText = "camera crashed on the last start, skipped this time (restart the ESP to try again)";
-		log_e("%s", probeText.c_str());
-		return false;
+	/* A setup that crashed the ESP is skipped from now on (stored in NVS). */
+	uint8_t firstStage = 0;
+	{
+		Preferences p;
+		p.begin("cam", false);
+		firstStage = p.getUChar("start", 0);
+		if (camGuard == CAM_GUARD_MAGIC && crashed && camStage + 1 > firstStage) {
+			firstStage = camStage + 1;
+			p.putUChar("start", firstStage);
+			log_e("camera crashed with setup %u, using the next one", camStage);
+		}
+		p.end();
 	}
-	camGuard = CAM_GUARD_MAGIC;
-	guardArmed = true;
+	camGuard = 0;
 
 	prefs.begin("cam", false);
 	cfg.frameSize = prefs.getUChar("fs", FRAMESIZE_VGA);
@@ -132,13 +138,24 @@ bool begin()
 	const Attempt attempts[] = {
 		{20000000, FRAMESIZE_UXGA, 2, CAMERA_FB_IN_PSRAM, PIXFORMAT_JPEG},
 		{10000000, FRAMESIZE_SVGA, 1, CAMERA_FB_IN_PSRAM, PIXFORMAT_JPEG},
+		{10000000, FRAMESIZE_VGA, 2, CAMERA_FB_IN_PSRAM, PIXFORMAT_RGB565},
 		{20000000, FRAMESIZE_QVGA, 2, CAMERA_FB_IN_PSRAM, PIXFORMAT_RGB565},
 		{10000000, FRAMESIZE_QVGA, 1, CAMERA_FB_IN_PSRAM, PIXFORMAT_RGB565},
 		{10000000, FRAMESIZE_VGA, 1, CAMERA_FB_IN_DRAM, PIXFORMAT_JPEG},
 	};
 	esp_err_t err = ESP_FAIL;
-	for (const Attempt &a : attempts) {
+	const uint8_t count = sizeof attempts / sizeof attempts[0];
+	if (firstStage >= count) {
+		lastError = ESP_ERR_INVALID_STATE;
+		probeText = "every camera setup crashed, camera disabled";
+		return false;
+	}
+	for (uint8_t stage = firstStage; stage < count; stage++) {
+		const Attempt &a = attempts[stage];
 		if (a.where == CAMERA_FB_IN_PSRAM && !psramFound()) continue;
+		camStage = stage;
+		camGuard = CAM_GUARD_MAGIC;   // armed until frames have run for a while
+		guardArmed = true;
 		camera_config_t c = {};
 		c.ledc_channel = LEDC_CHANNEL_0;
 		c.ledc_timer = LEDC_TIMER_0;
@@ -172,6 +189,8 @@ bool begin()
 			maxSize = a.size;
 			break;
 		}
+		camGuard = 0;
+		guardArmed = false;
 		log_e("camera init failed: 0x%x (xclk %d, fb %d)", err, a.xclk, a.fbs);
 		esp_camera_deinit();
 		delay(100);
