@@ -9,6 +9,7 @@
 #include <esp_camera.h>
 #include <img_converters.h>
 #include <Wire.h>
+#include <esp_system.h>
 
 namespace cam {
 
@@ -20,6 +21,21 @@ static bool softJpeg;
 static framesize_t maxSize = FRAMESIZE_UXGA;   // sensor delivers raw frames, the ESP encodes JPEG
 
 static String probeText = "";
+
+/* Survives a software reset: set while the camera starts, cleared once frames
+ * arrive. If the ESP crashed in between, the camera is skipped on the next boot
+ * so a misbehaving sensor can never lock the bridge in a boot loop. */
+static RTC_NOINIT_ATTR uint32_t camGuard;
+static const uint32_t CAM_GUARD_MAGIC = 0xCA3E57A7;
+static bool guardArmed;
+
+void confirmRunning()
+{
+	if (guardArmed) {
+		camGuard = 0;
+		guardArmed = false;
+	}
+}
 
 int error()
 {
@@ -90,6 +106,18 @@ static void apply()
 
 bool begin()
 {
+	esp_reset_reason_t why = esp_reset_reason();
+	bool crashed = why == ESP_RST_PANIC || why == ESP_RST_INT_WDT || why == ESP_RST_TASK_WDT || why == ESP_RST_WDT;
+	if (camGuard == CAM_GUARD_MAGIC && crashed) {
+		camGuard = 0;
+		lastError = ESP_ERR_INVALID_STATE;
+		probeText = "camera crashed on the last start, skipped this time (restart the ESP to try again)";
+		log_e("%s", probeText.c_str());
+		return false;
+	}
+	camGuard = CAM_GUARD_MAGIC;
+	guardArmed = true;
+
 	prefs.begin("cam", false);
 	cfg.frameSize = prefs.getUChar("fs", FRAMESIZE_VGA);
 	cfg.quality = prefs.getUChar("q", 12);
@@ -104,7 +132,7 @@ bool begin()
 	const Attempt attempts[] = {
 		{20000000, FRAMESIZE_UXGA, 2, CAMERA_FB_IN_PSRAM, PIXFORMAT_JPEG},
 		{10000000, FRAMESIZE_SVGA, 1, CAMERA_FB_IN_PSRAM, PIXFORMAT_JPEG},
-		{20000000, FRAMESIZE_VGA, 2, CAMERA_FB_IN_PSRAM, PIXFORMAT_RGB565},
+		{20000000, FRAMESIZE_QVGA, 2, CAMERA_FB_IN_PSRAM, PIXFORMAT_RGB565},
 		{10000000, FRAMESIZE_QVGA, 1, CAMERA_FB_IN_PSRAM, PIXFORMAT_RGB565},
 		{10000000, FRAMESIZE_VGA, 1, CAMERA_FB_IN_DRAM, PIXFORMAT_JPEG},
 	};
@@ -150,6 +178,8 @@ bool begin()
 	}
 	if (err != ESP_OK) {
 		ready = false;
+		camGuard = 0;
+		guardArmed = false;
 		probeSensor();
 		return false;
 	}

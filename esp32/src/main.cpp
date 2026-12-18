@@ -53,5 +53,6 @@ void loop()
 	net::loop();
 	ArduinoOTA.handle();
 	statusLed();
+	if (millis() > 15000) cam::confirmRunning();
 	delay(5);
 }

@@ -10,6 +10,7 @@
 namespace cam {
 
 bool begin();
+void confirmRunning();   // call once the camera has run for a while
 bool ok();
 const char *sensorName();
 int error();            // last esp_camera_init() result, 0 = ok
