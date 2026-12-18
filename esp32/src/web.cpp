@@ -266,7 +266,8 @@ static esp_err_t handleStatus(httpd_req_t *req)
 	char errHex[12];
 	snprintf(errHex, sizeof errHex, "0x%x", cam::error());
 	j += ",\"err\":\"" + String(errHex) + "\",\"psram\":" + String(psramFound() ? "true" : "false");
-	j += ",\"probe\":\"" + cam::probe() + "\"}";
+	j += ",\"probe\":\"" + cam::probe() + "\"";
+	j += ",\"soft\":" + String(cam::softwareJpeg() ? "true" : "false") + ",\"max\":" + String(cam::maxFrameSize()) + "}";
 	j += ",\"rp6\":{\"busy\":" + String(rp6::busy() ? "true" : "false");
 	j += ",\"int1\":" + String(rp6::int1() ? 1 : 0) + ",\"baud\":" + String(RP6_BAUD) + "}";
 	j += ",\"clients\":" + String(clientCount());
@@ -360,13 +361,13 @@ static esp_err_t handleCam(httpd_req_t *req)
 static esp_err_t handleCapture(httpd_req_t *req)
 {
 	if (!cam::ok()) return sendError(req, "503 Service Unavailable", "err.cam");
-	camera_fb_t *fb = esp_camera_fb_get();
-	if (!fb) return sendError(req, "503 Service Unavailable", "err.cam");
+	cam::Frame f;
+	if (!cam::grab(f)) return sendError(req, "503 Service Unavailable", "err.cam");
 	httpd_resp_set_type(req, "image/jpeg");
 	httpd_resp_set_hdr(req, "Content-Disposition", "inline; filename=rp6.jpg");
 	httpd_resp_set_hdr(req, "Cache-Control", "no-store");
-	esp_err_t r = httpd_resp_send(req, (const char *)fb->buf, fb->len);
-	esp_camera_fb_return(fb);
+	esp_err_t r = httpd_resp_send(req, (const char *)f.buf, f.len);
+	cam::release(f);
 	return r;
 }
 
@@ -518,13 +519,13 @@ static esp_err_t handleStream(httpd_req_t *req)
 	httpd_resp_set_hdr(req, "Cache-Control", "no-store");
 	char head[96];
 	for (;;) {
-		camera_fb_t *fb = esp_camera_fb_get();
-		if (!fb) return ESP_FAIL;
-		int hl = snprintf(head, sizeof head, "Content-Type: image/jpeg\r\nContent-Length: %u\r\n\r\n", fb->len);
+		cam::Frame f;
+		if (!cam::grab(f)) return ESP_FAIL;
+		int hl = snprintf(head, sizeof head, "Content-Type: image/jpeg\r\nContent-Length: %u\r\n\r\n", f.len);
 		esp_err_t r = httpd_resp_send_chunk(req, STREAM_BOUNDARY, strlen(STREAM_BOUNDARY));
 		if (r == ESP_OK) r = httpd_resp_send_chunk(req, head, hl);
-		if (r == ESP_OK) r = httpd_resp_send_chunk(req, (const char *)fb->buf, fb->len);
-		esp_camera_fb_return(fb);
+		if (r == ESP_OK) r = httpd_resp_send_chunk(req, (const char *)f.buf, f.len);
+		cam::release(f);
 		if (r != ESP_OK) return ESP_FAIL;   // client went away
 	}
 }

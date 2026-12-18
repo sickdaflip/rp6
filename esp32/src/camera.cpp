@@ -7,6 +7,7 @@
 #include "config.h"
 #include <Preferences.h>
 #include <esp_camera.h>
+#include <img_converters.h>
 #include <Wire.h>
 
 namespace cam {
@@ -15,6 +16,8 @@ static bool ready;
 static Settings cfg = {FRAMESIZE_VGA, 12, false, false, 0};
 static Preferences prefs;
 static esp_err_t lastError = ESP_OK;
+static bool softJpeg;
+static framesize_t maxSize = FRAMESIZE_UXGA;   // sensor delivers raw frames, the ESP encodes JPEG
 
 static String probeText = "";
 
@@ -95,11 +98,15 @@ bool begin()
 	cfg.brightness = prefs.getChar("br", 0);
 
 	/* Try the full setup first, then gentler ones: lower clock, fewer buffers. */
-	struct Attempt { int xclk; framesize_t size; int fbs; camera_fb_location_t where; };
+	/* Sensors without a JPEG engine (GC0308, GC032A, OV7670, OV7725 on 0x21)
+	 * answer 0x106 for JPEG: those run in RGB565 and the ESP encodes. */
+	struct Attempt { int xclk; framesize_t size; int fbs; camera_fb_location_t where; pixformat_t fmt; };
 	const Attempt attempts[] = {
-		{20000000, FRAMESIZE_UXGA, 2, CAMERA_FB_IN_PSRAM},
-		{10000000, FRAMESIZE_SVGA, 1, CAMERA_FB_IN_PSRAM},
-		{10000000, FRAMESIZE_VGA, 1, CAMERA_FB_IN_DRAM},
+		{20000000, FRAMESIZE_UXGA, 2, CAMERA_FB_IN_PSRAM, PIXFORMAT_JPEG},
+		{10000000, FRAMESIZE_SVGA, 1, CAMERA_FB_IN_PSRAM, PIXFORMAT_JPEG},
+		{20000000, FRAMESIZE_VGA, 2, CAMERA_FB_IN_PSRAM, PIXFORMAT_RGB565},
+		{10000000, FRAMESIZE_QVGA, 1, CAMERA_FB_IN_PSRAM, PIXFORMAT_RGB565},
+		{10000000, FRAMESIZE_VGA, 1, CAMERA_FB_IN_DRAM, PIXFORMAT_JPEG},
 	};
 	esp_err_t err = ESP_FAIL;
 	for (const Attempt &a : attempts) {
@@ -124,7 +131,7 @@ bool begin()
 		c.pin_pwdn = CAM_PIN_PWDN;
 		c.pin_reset = CAM_PIN_RESET;
 		c.xclk_freq_hz = a.xclk;
-		c.pixel_format = PIXFORMAT_JPEG;
+		c.pixel_format = a.fmt;
 		c.frame_size = a.size;
 		c.jpeg_quality = 12;
 		c.fb_count = a.fbs;
@@ -132,7 +139,11 @@ bool begin()
 		c.grab_mode = a.fbs > 1 ? CAMERA_GRAB_LATEST : CAMERA_GRAB_WHEN_EMPTY;
 		err = esp_camera_init(&c);
 		lastError = err;
-		if (err == ESP_OK) break;
+		if (err == ESP_OK) {
+			softJpeg = a.fmt != PIXFORMAT_JPEG;
+			maxSize = a.size;
+			break;
+		}
 		log_e("camera init failed: 0x%x (xclk %d, fb %d)", err, a.xclk, a.fbs);
 		esp_camera_deinit();
 		delay(100);
@@ -142,7 +153,7 @@ bool begin()
 		probeSensor();
 		return false;
 	}
-	if (cfg.frameSize > attempts[0].size) cfg.frameSize = FRAMESIZE_VGA;
+	if (cfg.frameSize > maxSize) cfg.frameSize = maxSize;
 	ready = true;
 	apply();
 	return true;
@@ -161,8 +172,56 @@ const char *sensorName()
 	case OV2640_PID: return "OV2640";
 	case OV3660_PID: return "OV3660";
 	case OV5640_PID: return "OV5640";
+	case OV7670_PID: return "OV7670";
+	case OV7725_PID: return "OV7725";
+	case GC0308_PID: return "GC0308";
+	case GC032A_PID: return "GC032A";
+	case GC2145_PID: return "GC2145";
+	case BF3005_PID: return "BF3005";
+	case BF20A6_PID: return "BF20A6";
 	default: return "unknown";
 	}
+}
+
+bool softwareJpeg()
+{
+	return softJpeg;
+}
+
+int maxFrameSize()
+{
+	return maxSize;
+}
+
+bool grab(Frame &f)
+{
+	f = {};
+	if (!ready) return false;
+	f.fb = esp_camera_fb_get();
+	if (!f.fb) return false;
+	if (f.fb->format == PIXFORMAT_JPEG) {
+		f.buf = f.fb->buf;
+		f.len = f.fb->len;
+		return true;
+	}
+	/* Map the 4..63 "lower is better" scale to the encoder's 1..100. */
+	uint8_t q = constrain(100 - cfg.quality * 3 / 2, 30, 95);
+	if (!frame2jpg(f.fb, q, &f.buf, &f.len)) {
+		esp_camera_fb_return(f.fb);
+		f.fb = nullptr;
+		return false;
+	}
+	f.own = true;
+	esp_camera_fb_return(f.fb);   // raw frame no longer needed
+	f.fb = nullptr;
+	return true;
+}
+
+void release(Frame &f)
+{
+	if (f.own) free(f.buf);
+	if (f.fb) esp_camera_fb_return(f.fb);
+	f = {};
 }
 
 Settings get()
@@ -174,6 +233,7 @@ bool set(const char *key, int value)
 {
 	if (!strcmp(key, "framesize")) {
 		if (value < 0 || value > FRAMESIZE_UXGA) return false;
+		if (value > maxSize) value = maxSize;
 		cfg.frameSize = value;
 		prefs.putUChar("fs", value);
 	} else if (!strcmp(key, "quality")) {

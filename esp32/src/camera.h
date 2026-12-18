@@ -5,6 +5,7 @@
  */
 #pragma once
 #include <Arduino.h>
+#include <esp_camera.h>
 
 namespace cam {
 
@@ -23,6 +24,18 @@ struct Settings {
 	int8_t brightness;   // -2..2
 };
 Settings get();
+
+/* One JPEG frame, encoded on the ESP when the sensor has no JPEG engine. */
+struct Frame {
+	camera_fb_t *fb;
+	uint8_t *buf;
+	size_t len;
+	bool own;
+};
+bool grab(Frame &f);
+void release(Frame &f);
+bool softwareJpeg();
+int maxFrameSize();
 bool set(const char *key, int value);
 
 }  // namespace cam

@@ -735,9 +735,10 @@ function renderStatus() {
   if (w.ap) rows.push([t('wifi.ap'), w.apSsid], [t('wifi.apPass'), 'rp6robot']);
   $('wifiInfo').innerHTML = rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('');
   $('sysInfo').innerHTML = [[t('sys.fw'), s.fw], [t('sys.up'), fmtUp(s.uptime)], [t('sys.heap'), kb(s.heap)], [t('sys.psram'), kb(s.psram)],
-    [t('sys.cam'), s.cam.ok ? s.cam.sensor : t('sys.camErr', {err: s.cam.err})], ['PSRAM', s.cam.psram ? t('sys.yes') : t('sys.no')], ...(s.cam.probe ? [['SCCB', s.cam.probe]] : []), [t('sys.int1'), s.rp6.int1 ? 'high' : 'low'], [t('sys.clients'), s.clients]]
+    [t('sys.cam'), s.cam.ok ? s.cam.sensor + (s.cam.soft ? ' (JPEG ESP)' : '') : t('sys.camErr', {err: s.cam.err})], ['PSRAM', s.cam.psram ? t('sys.yes') : t('sys.no')], ...(s.cam.probe ? [['SCCB', s.cam.probe]] : []), [t('sys.int1'), s.rp6.int1 ? 'high' : 'low'], [t('sys.clients'), s.clients]]
     .map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('');
   if (s.cam.ok) {
+    [...$('cSize').options].forEach(o => { o.disabled = +o.value > s.cam.max; });
     $('cSize').value = s.cam.framesize; $('cQ').value = s.cam.quality; $('cQv').textContent = s.cam.quality;
     $('cB').value = s.cam.brightness; $('cBv').textContent = s.cam.brightness;
     $('cV').checked = !!s.cam.vflip; $('cH').checked = !!s.cam.hmirror;
